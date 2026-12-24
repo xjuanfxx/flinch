@@ -1,0 +1,175 @@
+// Tests for "scripts/Convert Twitch Presets.jsx", with presets made here from scratch.
+// Usage: node tests/test_presets.js
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const root = path.join(__dirname, "..");
+const mod = {exports: {}};
+vm.runInNewContext(fs.readFileSync(path.join(root, "scripts", "Convert Twitch Presets.jsx"), "utf8"),
+                   {module: mod, escape, unescape});
+const {convert, parse, write, params} = mod.exports;
+
+let failures = 0;
+function check(ok, what) {
+    if (ok) return;
+    failures++;
+    console.error("FAILED: " + what);
+}
+
+// ----- Building presets -----
+const chunk = (id, data) => ({id, data});
+const list = (type, kids) => ({id: "LIST", list: type, kids});
+const u32 = (n) => String.fromCharCode((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+const f64 = (x) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return b.toString("latin1"); };
+const mn = (name) => chunk("tdmn", name.padEnd(40, "\0"));
+const text = (id, s, modern) => {
+    const t = Buffer.from(s, "utf8").toString("latin1");
+    return chunk(id, modern ? "Utf8" + u32(t.length) + t + (t.length % 2 ? "\0" : "") : t + "\0");
+};
+const T = (id) => "Videocopilot Twitch-" + String(id).padStart(4, "0");
+const F = (id) => "XJFX Flinch-" + String(id).padStart(4, "0");
+// Order of the parameters in Twitch's panel.
+const TWITCH = [0, 2, 1, 64, 7, 4, 5, 6, 8, 9, 65, 66, 10, 11, 15, 13, 16, 63, 67, 12, 33, 34, 35, 39, 40, 59, 41, 36,
+                37, 38, 60, 42, 43, 17, 18, 19, 3, 20, 21, 22, 23, 24, 25, 68, 26, 27, 28, 29, 30, 78, 79, 82, 31, 32,
+                44, 45, 46, 49, 61, 62, 77, 14, 50, 51, 52, 56, 54, 55, 53, 57, 58];
+
+// Flags of a popup, without and with keyframes.
+const STATIC = "\xdb\x99\0\x01\0\x01\0\0\0\x01\0\x04" + "x".repeat(47) + "\x04\x04" + "\0".repeat(63);
+const KEYED = "\xdb\x99\0\x01\0\0\0\0\0\x01\0\x04" + "x".repeat(47) + "\x04\x04" + "\0".repeat(7) + "\x01" + "\0".repeat(55);
+
+// `values`: {twitch id: number | {keys: [numbers]} | {value, expr}}. Other parameters hold 1000 + id.
+function twitchPreset({modern = false, name = "Twitch", title = "Twitch", values = {}, extra = [], tail = ""} = {}) {
+    const defs = [chunk("parn", u32(TWITCH.length + extra.length))], streams = [chunk("tdsb", u32(1)), text("tdsn", name, modern)];
+    for (const id of TWITCH.concat(extra)) {
+        const v = values[id] === undefined ? 1000 + id : values[id];
+        defs.push(mn(T(id)), chunk("pard", String.fromCharCode(id).repeat(148)));
+        if (id === 15) defs.push(text("pdnm", "Mirror| Tile| Ignore| Expand", modern));
+        const keyed = v.keys !== undefined;
+        const kids = [chunk("tdsb", u32(1)), text("tdsn", "P" + id, modern),
+                      chunk("tdb4", keyed ? KEYED : STATIC)];
+        if (keyed) kids.push(list("list", [chunk("lhd3", "\0\xd0\x0b\xee" + "head" + u32(v.keys.length) + u32(1) + u32(48) + "\0".repeat(32)),
+                                           chunk("ldat", v.keys.map((k, i) => u32(i) + "\x01\x01\0\0" + f64(k) + "k".repeat(32)).join(""))]));
+        else kids.push(chunk("cdat", f64(v.value === undefined ? v : v.value) + "\0".repeat(32)));
+        if (v.expr) kids.push(modern ? chunk("Utf8", Buffer.from(v.expr, "utf8").toString("latin1")) : chunk("expr", v.expr + "\0"));
+        streams.push(mn(T(id)), list("tdbs", kids));
+    }
+    streams.push(mn("ADBE Group End"));
+    const fnam = modern ? text("fnam", title, true) : chunk("fnam", title.padEnd(48, "\0"));
+    return preset([effectPath("Videocopilot Twitch"), text("tdsn", name, modern),
+                   list("sspc", [fnam, list("parT", defs), list("tdgp", streams)])], tail);
+}
+const effectPath = (match) => list("tdsp", [chunk("tdot", u32(0)), list("tdsi", [mn("ADBE Effect Parade")]), list("tdsi", [mn(match)])]);
+const slider = (expr, modern) => [effectPath("ADBE Slider Control"), text("tdsn", "Speed ctrl", modern),
+    list("sspc", [chunk("fnam", "Slider Control".padEnd(48, "\0")), list("parT", [chunk("parn", u32(1)), mn("ADBE Slider Control-0001"), chunk("pard", "s".repeat(148))]),
+                  list("tdgp", [mn("ADBE Slider Control-0001"), list("tdbs", [chunk("tdb4", "y".repeat(124)), chunk("cdat", f64(15).padEnd(40, "\0")),
+                                modern ? chunk("Utf8", expr) : chunk("expr", expr + "\0")])])])];
+function preset(kids, tail = "") {
+    return write([{id: "RIFX", list: "FaFX", kids: [chunk("head", "\0\0\0\x03".repeat(4)), list("besc", [chunk("beso", "b".repeat(50))].concat(kids))]}]) + tail;
+}
+
+// ----- Reading presets -----
+const cstr = (s) => s.split("\0")[0];
+const getText = (c) => c.data.startsWith("Utf8")
+    ? Buffer.from(c.data.substr(8, c.data.charCodeAt(7)), "latin1").toString("utf8") : cstr(c.data);
+function effects(bytes) {
+    const besc = parse(bytes, 0, 8 + parseInt(Buffer.from(bytes.substr(4, 4), "latin1").toString("hex"), 16))[0].kids[1];
+    return besc.kids.filter((c) => c.list === "sspc").map((sspc) => {
+        const get = (l) => sspc.kids.find((c) => c.list === l).kids, values = {}, defs = [];
+        const v = get("tdgp");
+        for (let i = 0; i < v.length; i++) if (v[i].id === "tdmn" && v[i + 1]) values[cstr(v[i].data)] = v[i + 1].kids;
+        for (const c of get("parT")) if (c.id === "tdmn") defs.push(cstr(c.data));
+        return {fnam: getText(sspc.kids[0]), name: v.find((c) => c.id === "tdsn"), values, defs, parn: get("parT")[0].data, parT: get("parT")};
+    });
+}
+const number = (kids) => Buffer.from(kids.find((c) => c.id === "cdat").data.substr(0, 8), "latin1").readDoubleBE();
+const expression = (kids) => { const c = kids.find((k) => k.id === "expr" || k.id === "Utf8"); return c && cstr(c.data); };
+
+// ----- Tests -----
+// The order and IDs of the plugin itself (Flinch.h).
+const header = fs.readFileSync(path.join(root, "plugin", "Flinch.h"), "utf8");
+const flinchIds = [...header.matchAll(/X\((P_\w+), (\d+)\)/g)].map((m) => ({name: m[1], id: Number(m[2])}));
+// What Twitch does not have; After Effects gives these their default value.
+const onlyFlinch = ["P_RENDER_USING", "P_LENS_LOOK", "P_CONVERT_PRESETS", "P_REPORT_BUG"];
+const order = flinchIds.filter((p) => !onlyFlinch.includes(p.name)).map((p) => p.id);
+check(flinchIds.length === 76, "Flinch.h has the expected number of parameters");
+check(params.map((p) => p[1]).join() === order.join(), "the table follows the order of Flinch.h");
+check(params.filter((p) => p[0] !== null).map((p) => p[0]).sort().join() === TWITCH.slice().sort().join(), "every Twitch parameter is in the table");
+
+for (const modern of [false, true]) {
+    const kind = modern ? " (new files)" : " (old files)";
+    const src = twitchPreset({modern, values: {15: 2, 2: {keys: [100, 0]}}, tail: "<?xpacket?>"});
+    const r = convert(src), [e] = effects(r.data);
+    check(r.effects === 1 && r.warnings.length === 0, "one effect and no warnings" + kind);
+    check(r.data.endsWith("<?xpacket?>"), "the metadata after the preset stays" + kind);
+    check(e.fnam === "Flinch" && getText(e.name) === "Flinch", "the effect is called Flinch" + kind);
+    check(e.defs.join() === order.map(F).join(), "definitions in Flinch's order" + kind);
+    check(Object.keys(e.values).join() === order.map(F).join(), "values in Flinch's order" + kind);
+    check(e.parn === u32(order.length), "the parameter count is right" + kind);
+    check(number(e.values[F(18)]) === 2, "Style is OG Twitch" + kind);
+    check(getText(e.values[F(18)].find((c) => c.id === "tdsn")) === "Style", "Style has its name" + kind);
+    for (const [t, f] of params) {
+        if (t === null || t === 15 || t === 2) continue;
+        check(number(e.values[F(f)]) === 1000 + t, "value of parameter " + t + kind);
+    }
+    check(number(e.values[F(14)]) === 2, "Border keeps Tile" + kind);
+    const before = effects(src)[0].values[T(2)], after = e.values[F(1)];
+    check(JSON.stringify(before) === JSON.stringify(after), "keyframes stay as they are" + kind);
+
+    // Expand is 4 in Twitch and 5 in Flinch, also in keyframes.
+    check(number(effects(convert(twitchPreset({modern, values: {15: 4}})).data)[0].values[F(14)]) === 5, "Expand" + kind);
+    const keys = effects(convert(twitchPreset({modern, values: {15: {keys: [1, 4, 3, 4]}}})).data)[0].values[F(14)];
+    const ldat = Buffer.from(keys.find((c) => c.list === "list").kids[1].data, "latin1");
+    check([0, 1, 2, 3].map((k) => ldat.readDoubleBE(k * 48 + 8)).join() === "1,5,3,5", "Expand in keyframes" + kind);
+    const style = effects(convert(twitchPreset({modern, values: {15: {keys: [1, 4]}}})).data)[0].values[F(18)];
+    check(number(style) === 2 && style.find((c) => c.id === "tdb4").data === STATIC,
+          "Style is static when Border has keyframes" + kind);
+
+    // Expressions keep pointing at the same parameters.
+    const cases = [
+        ['effect("Twitch")("speed") * 2', 'effect("Flinch")("Speed") * 2'],
+        ["effect('Twitch')('Blur Amount')", "effect('Flinch')('Blur Amount')"],
+        ['effect("Twitch")(2)', 'effect("Flinch")("' + F(2) + '")'],
+        ['effect("Twitch")("' + T(34) + '")', 'effect("Flinch")("' + F(22) + '")'],
+        ['effect("Speed ctrl")("Slider") + wiggle(2, 5)', 'effect("Speed ctrl")("Slider") + wiggle(2, 5)'],
+        ['var t = "speed"; value', 'var t = "speed"; value'],
+        ['a = effect ( "Twitch 2" ).param( "speed" ) + effect("Twitch").enabled', 'a = effect ( "Flinch 2" ).param( "Speed" ) + effect("Flinch").enabled'],
+        ['thisLayer.effect("Twitch")("Seed") + effect("Twitch")(1)', 'thisLayer.effect("Flinch")("Seed") + effect("Flinch")("' + F(1) + '")'],
+        ['effect("Twitch', 'effect("Twitch'],
+    ];
+    for (const [from, to] of cases)
+        check(expression(effects(convert(twitchPreset({modern, values: {34: {value: 5, expr: from}}})).data)[0].values[F(22)]) === to,
+              from + kind);
+
+    // Names given by the user stay, also in expressions.
+    const own = effects(convert(twitchPreset({modern, name: "Glitch \u00f1", values: {34: {value: 5, expr: 'effect("Other")(1)'}}})).data)[0];
+    check(getText(own.name) === (modern ? "Glitch \u00f1" : Buffer.from("Glitch \u00f1").toString("latin1")), "the user's name stays" + kind);
+    check(expression(own.values[F(22)]) === 'effect("Other")(1)', "other expressions stay" + kind);
+    check(getText(effects(convert(twitchPreset({modern, name: "Twitch 2"})).data)[0].name) === "Flinch 2", "Twitch 2" + kind);
+
+    // Some versions call themselves "Twitch MFR"; "-_0_/-" stands for the effect's own name.
+    const mfr = effects(convert(twitchPreset({modern, title: "Twitch MFR", name: "-_0_/-",
+                                              values: {34: {value: 5, expr: 'effect("Twitch MFR")("speed") + effect("Twitch MFR 2")(1)'}}})).data)[0];
+    check(mfr.fnam === "Flinch" && getText(mfr.name) === "-_0_/-", "Twitch MFR" + kind);
+    check(expression(mfr.values[F(22)]) === 'effect("Flinch")("Speed") + effect("Flinch 2")("' + F(1) + '")', "Twitch MFR in expressions" + kind);
+
+    // Other effects of the preset are untouched, except for expressions that read Twitch.
+    const one = parse(src, 0, src.length - 11)[0];
+    one.kids[1].kids.push(...slider('effect("Twitch")("speed")', modern));
+    const both = effects(convert(write([one])).data);
+    check(both.length === 2 && both[1].fnam === "Slider Control", "the other effect stays" + kind);
+    check(both[1].defs.join() === "ADBE Slider Control-0001" && number(both[1].values["ADBE Slider Control-0001"]) === 15, "its values stay" + kind);
+    check(expression(both[1].values["ADBE Slider Control-0001"]) === 'effect("Flinch")("Speed")', "its expression follows" + kind);
+}
+
+const unknown = convert(twitchPreset({extra: [99]}));
+check(unknown.warnings.length === 1 && /99/.test(unknown.warnings[0]), "warns about parameters it does not know");
+check(convert(twitchPreset({values: {15: {value: 1, expr: "4"}}})).warnings.length === 1, "warns about an expression on Border");
+check(convert(twitchPreset({values: {34: {value: 1, expr: "effect(1)(2)"}}})).warnings.length === 1, "warns about effects picked by number");
+check(convert(preset(slider("time", false))) === null, "presets without Twitch are left out");
+for (const bad of ["Videocopilot Twitch", twitchPreset().substr(0, 5000)]) {
+    let threw = false;
+    try { convert(bad); } catch (e) { threw = true; }
+    check(threw, "refuses damaged files");
+}
+
+console.log(failures ? failures + " failures" : "all preset tests passed");
+process.exit(failures ? 1 : 0);

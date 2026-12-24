@@ -78,6 +78,7 @@ public:
         return scope.ok() && api_.module_load_data(&module_, kFlinchPtx) == CUDA_SUCCESS &&
                api_.module_get_function(&geometry_, module_, "flinch_geometry") == CUDA_SUCCESS &&
                api_.module_get_function(&blur_, module_, "flinch_blur") == CUDA_SUCCESS &&
+               api_.module_get_function(&glow_, module_, "flinch_glow") == CUDA_SUCCESS &&
                api_.module_get_function(&finish_, module_, "flinch_finish") == CUDA_SUCCESS;
     }
 
@@ -88,6 +89,10 @@ public:
     bool blur(void* src, void* dst, const FlinchBlurParams& p) override {
         void* args[] = {&src, &dst, const_cast<FlinchBlurParams*>(&p)};
         return launch(blur_, p.w, p.h, args);
+    }
+    bool glow(void* src, void* halo, void* dst, const FlinchGlowParams& p) override {
+        void* args[] = {&src, &halo, &dst, const_cast<FlinchGlowParams*>(&p)};
+        return launch(glow_, p.w, p.h, args);
     }
     bool finish(void* geo, void* blurred, void* dst, const FlinchFinishParams& p) override {
         void* args[] = {&geo, &blurred, &dst, const_cast<FlinchFinishParams*>(&p)};
@@ -106,7 +111,7 @@ private:
     CUcontext ctx_;
     CUstream stream_;
     CUmodule module_ = nullptr;
-    CUfunction geometry_ = nullptr, blur_ = nullptr, finish_ = nullptr;
+    CUfunction geometry_ = nullptr, blur_ = nullptr, glow_ = nullptr, finish_ = nullptr;
 };
 
 }  // namespace

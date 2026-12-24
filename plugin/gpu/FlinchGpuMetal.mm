@@ -34,9 +34,11 @@ public:
             }
             geometry_ = pipeline(library, @"flinch_geometry");
             blur_ = pipeline(library, @"flinch_blur");
+            glow_ = pipeline(library, @"flinch_glow");
             finish_ = pipeline(library, @"flinch_finish");
-            if (!geometry_ || !blur_ || !finish_) message = "Metal pipelines failed to build";
-            return geometry_ && blur_ && finish_;
+            const bool built = geometry_ && blur_ && glow_ && finish_;
+            if (!built) message = "Metal pipelines failed to build";
+            return built;
         }
     }
 
@@ -45,6 +47,9 @@ public:
     }
     bool blur(void* src, void* dst, const FlinchBlurParams& p) override {
         return run(blur_, {src, dst}, &p, sizeof(p), p.w, p.h);
+    }
+    bool glow(void* src, void* halo, void* dst, const FlinchGlowParams& p) override {
+        return run(glow_, {src, halo, dst}, &p, sizeof(p), p.w, p.h);
     }
     bool finish(void* geo, void* blurred, void* dst, const FlinchFinishParams& p) override {
         return run(finish_, {geo, blurred, dst}, &p, sizeof(p), p.w, p.h);
@@ -82,7 +87,7 @@ private:
 
     id<MTLDevice> device_;
     id<MTLCommandQueue> queue_;
-    id<MTLComputePipelineState> geometry_ = nil, blur_ = nil, finish_ = nil;
+    id<MTLComputePipelineState> geometry_ = nil, blur_ = nil, glow_ = nil, finish_ = nil;
 };
 
 }  // namespace

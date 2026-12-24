@@ -21,21 +21,30 @@ on their own and fade in and out over a few frames.
 
 - Six operators, switched on individually under **Enable**:
   **Blur**, **Color**, **Light**, **Scale**, **Slide** (with RGB split) and **Time**.
-  Each has its own controls under **Operator Controls** (tint, colorize, light
+  Each has its own controls under **Operator Controls** (tint, holdout, transfer
+  mode, lens blur, colorize, light
   behaviour, scale origin, slide direction and spread, time direction…) and its
   own unique seed.
 - Global **Amount** and **Speed**, plus a **Behaviour** group: Ease In/Out,
-  Border mode (Mirror, Tile, Transparent, Stretch Edges), Show Twitch Only,
+  Border mode (Mirror, Tile, Transparent, Stretch Edges, Expand), Show Twitch Only,
   Seed and Randomize Minimum.
+- Three looks, in the **Style** menu:
+  - **OG Twitch** (the default): the timing, directions and render order of Twitch.
+  - **Modern**: jolts that overshoot and settle like a spring, motion blur that follows
+    the real path, an RGB Split that spreads into a rainbow and a Light that blooms.
+    **Lens Look** sets how much of that comes from a lens; at 0 only the movement stays.
+  - **Classic**: Flinch's own first look, the one of versions up to 0.2.
 - Deterministic randomness: the same seed always gives the same result, so
-  renders are repeatable. **Random Pattern** picks *Modern* (a fast stateless
-  hash, the default) or *Twitch Compatible* (for side-by-side comparisons).
+  renders are repeatable.
 - Motion blur for Slide and Scale with constant cost per pixel, regardless of
   how far the content moves.
 - GPU rendering through the framework After Effects uses: **CUDA** (NVIDIA)
   or **OpenCL** (AMD/Intel) on Windows, **Metal** on macOS. **Render Using**
   chooses **GPU (CPU fallback)** or **CPU Only**; when the project renders on
   the CPU, or the GPU kernels cannot load, Flinch falls back to the CPU.
+- Reads your old Twitch presets: the **Convert...** button makes
+  [Flinch copies](INSTALL.md#using-your-twitch-presets) of them with the same values,
+  keyframes and expressions.
 - 8, 16 and 32-bit (float) color, SmartFX, multi-frame rendering.
 - Windows (x64) and macOS (universal: Apple Silicon + Intel).
 
@@ -43,11 +52,17 @@ on their own and fade in and out over a few frames.
 
 | Platform | Status |
 |---|---|
-| After Effects 2026, Windows x64 | Tested |
+| After Effects 2026 and 2027, Windows x64 | Tested |
 | After Effects 2022–2025, Windows x64 | Expected to work, not tested |
 | After Effects 2022+, macOS (Apple Silicon / Intel) | Builds and passes tests in CI; not tested inside After Effects yet |
 
-Current version: **0.2.2**. Details in [INSTALL.md](INSTALL.md#compatibility).
+Current version: **0.3.0**. Details in [INSTALL.md](INSTALL.md#compatibility).
+
+## Reporting a bug
+
+Press **Found a Bug?** at the end of the effect's panel. It opens
+[a new issue](../../issues/new?template=bug_report.yml) with your versions and the state of
+the GPU filled in; you review it and tell what happened before sending anything.
 
 ## Project layout
 
@@ -55,12 +70,12 @@ Current version: **0.2.2**. Details in [INSTALL.md](INSTALL.md#compatibility).
 |---|---|
 | `core/include/flinch_core.h` | Timing and randomness: when each twitch fires and how strong it is. No After Effects dependency. |
 | `core/include/flinch_render.h` | Pixel processing (zoom, slide, blur, light, color) on float images. No After Effects dependency. |
-| `plugin/` | The After Effects adapter: parameters, PiPL resource, SmartFX pre-render/render. |
+| `plugin/` | The After Effects adapter: parameters, PiPL resource, SmartFX pre-render/render, and the panel's buttons (`Support.cpp`). |
 | `plugin/gpu/` | GPU kernels written once (`flinch_kernels.inc`) plus the CUDA, OpenCL and Metal backends. |
-| `tests/` | Unit tests for the core and the renderer. |
-| `tools/` | `flinch_curves` (dump per-frame state as CSV), `plot_curves.py` (plot it as SVG), `bench_render` (performance), `gpu_check` (run the GPU kernels and compare them with the CPU, Windows), `render_frames` (render Flinch over a still image), `banner_art.py` + `make_banner.py` (draw the banner and animate its wordmark with Flinch). |
+| `tests/` | Unit tests for the core, the renderer and the preset converter (needs Node.js). |
+| `tools/` | `flinch_curves` (dump per-frame state as CSV), `plot_curves.py` (plot it as SVG), `bench_render` (performance), `gpu_check` (run the GPU kernels and compare them with the CPU, or time them with `--time`, Windows), `render_frames` (render Flinch over a still image), `banner_art.py` + `make_banner.py` (draw the banner and animate its wordmark with Flinch). |
 | `docs/behaviour.md` | How the effect behaves: timing, randomness and each operator. |
-| `scripts/` | Install scripts for Windows and macOS. |
+| `scripts/` | Install scripts for Windows and macOS, and `Convert Twitch Presets.jsx`, which runs inside After Effects and is also built into the plugin. |
 | `docs/brand/` | Logo and banner: `flinch-icon.svg` (source), PNG icons at 256 and 1024 px, `flinch-banner.png` (still) and `flinch-banner.webp` (animated, rendered with Flinch itself). |
 
 ## Building
@@ -122,6 +137,10 @@ sh scripts/install-mac.sh /path/to/Flinch.plugin
 ```
 
 Then restart After Effects and apply **Effect › Flinch › Flinch**.
+
+## Author
+
+Flinch is made by [xjuanfxx](https://github.com/xjuanfxx).
 
 ## Disclaimer
 

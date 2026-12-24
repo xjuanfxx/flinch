@@ -55,7 +55,7 @@ public:
         : api_(api), ctx_(ctx), device_(device), queue_(queue) {}
 
     ~OpenCLBackend() override {
-        for (cl_handle k : {geometry_, blur_, finish_})
+        for (cl_handle k : {geometry_, blur_, glow_, finish_})
             if (k) api_.release_kernel(k);
         if (program_) api_.release_program(program_);
     }
@@ -71,6 +71,8 @@ public:
         if (err != CL_SUCCESS) return false;
         blur_ = api_.create_kernel(program_, "flinch_blur", &err);
         if (err != CL_SUCCESS) return false;
+        glow_ = api_.create_kernel(program_, "flinch_glow", &err);
+        if (err != CL_SUCCESS) return false;
         finish_ = api_.create_kernel(program_, "flinch_finish", &err);
         return err == CL_SUCCESS;
     }
@@ -84,6 +86,11 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return arg(blur_, 0, src) && arg(blur_, 1, dst) && api_.set_arg(blur_, 2, sizeof(p), &p) == CL_SUCCESS &&
                run(blur_, p.w, p.h);
+    }
+    bool glow(void* src, void* halo, void* dst, const FlinchGlowParams& p) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return arg(glow_, 0, src) && arg(glow_, 1, halo) && arg(glow_, 2, dst) &&
+               api_.set_arg(glow_, 3, sizeof(p), &p) == CL_SUCCESS && run(glow_, p.w, p.h);
     }
     bool finish(void* geo, void* blurred, void* dst, const FlinchFinishParams& p) override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -104,7 +111,7 @@ private:
 
     const OpenCLApi& api_;
     cl_handle ctx_, device_, queue_;
-    cl_handle program_ = nullptr, geometry_ = nullptr, blur_ = nullptr, finish_ = nullptr;
+    cl_handle program_ = nullptr, geometry_ = nullptr, blur_ = nullptr, glow_ = nullptr, finish_ = nullptr;
     // Kernel arguments are shared state; renders on several threads must not interleave.
     std::mutex mutex_;
 };

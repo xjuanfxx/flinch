@@ -19,11 +19,12 @@
 #define FLINCH_NAME "Flinch"
 #define FLINCH_MATCH_NAME "XJFX Flinch"
 #define FLINCH_CATEGORY "Flinch"
-#define FLINCH_SUPPORT_URL "https://github.com/"
+#define FLINCH_AUTHOR "xjuanfxx"
+#define FLINCH_REPO_URL "https://github.com/xjuanfxx/flinch"
 
 #define FLINCH_MAJOR_VERSION 0
-#define FLINCH_MINOR_VERSION 2
-#define FLINCH_BUG_VERSION 2
+#define FLINCH_MINOR_VERSION 3
+#define FLINCH_BUG_VERSION 0
 
 // Must match AE_Effect_Global_OutFlags(_2) in FlinchPiPL.r.
 #define FLINCH_OUT_FLAGS                                                                              \
@@ -42,7 +43,8 @@
 // IDs 0–67 come from 0.1.x, where the ID was the position; later additions use 1000+.
 #define FLINCH_PARAMS(X)                                                                          \
     X(P_INPUT, 0)                                                                                 \
-    X(P_PATTERN, 18)                                                                              \
+    X(P_STYLE, 18)                                                                                \
+    X(P_LENS_LOOK, 1005)                                                                          \
     X(P_RENDER_USING, 1000)                                                                       \
     X(P_AMOUNT, 1)                                                                                \
     X(P_SPEED, 2)                                                                                 \
@@ -71,9 +73,13 @@
     X(P_BLUR_AMOUNT, 22)                                                                          \
     X(P_BLUR_TWITCHES, 23)                                                                        \
     X(P_BLUR_TINT, 24)                                                                            \
+    X(P_BLUR_HOLDOUT, 1001)                                                                       \
+    X(P_BLUR_HOLDOUT_SHARPNESS, 1002)                                                             \
     X(P_BLUR_BOOST, 25)                                                                           \
     X(P_BLUR_OPACITY, 26)                                                                         \
+    X(P_BLUR_MODE, 1003)                                                                          \
     X(P_BLUR_ASPECT, 27)                                                                          \
+    X(P_BLUR_LENS, 1004)                                                                          \
     X(P_BLUR_SEED, 28)                                                                            \
     X(P_BLUR_END, 29)                                                                             \
                                                                                                   \
@@ -119,7 +125,10 @@
     X(P_TIME_SEED, 65)                                                                            \
     X(P_TIME_END, 66)                                                                             \
                                                                                                   \
-    X(P_OPERATORS_END, 67)
+    X(P_OPERATORS_END, 67)                                                                        \
+                                                                                                  \
+    X(P_CONVERT_PRESETS, 1006)                                                                    \
+    X(P_REPORT_BUG, 1007)
 
 // Parameter indices, in display order.
 enum {

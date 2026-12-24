@@ -19,6 +19,7 @@ public:
     // Each call enqueues one pass on the host's queue; false on failure.
     virtual bool geometry(void* src, void* dst, const FlinchGeoParams& p) = 0;
     virtual bool blur(void* src, void* dst, const FlinchBlurParams& p) = 0;
+    virtual bool glow(void* src, void* halo, void* dst, const FlinchGlowParams& p) = 0;
     virtual bool finish(void* geo, void* blurred, void* dst, const FlinchFinishParams& p) = 0;
 };
 

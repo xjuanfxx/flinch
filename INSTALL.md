@@ -1,6 +1,6 @@
 # Installing Flinch
 
-Flinch is tested on After Effects 2026 for Windows. It is expected to work on
+Flinch is tested on After Effects 2026 and 2027 for Windows. It is expected to work on
 After Effects 2022 or later; see [Compatibility](#compatibility).
 
 ## Windows
@@ -34,6 +34,28 @@ If you built Flinch from source, `scripts/install.ps1` does steps 3–4 for you.
 If you have the repository, `sh scripts/install-mac.sh /path/to/Flinch.plugin`
 does step 3 for you.
 
+## Using your Twitch presets
+
+Flinch can make a copy for itself of `.ffx` presets saved with Video Copilot's Twitch.
+Twitch does not need to be installed.
+
+1. In After Effects, turn on **Allow Scripts to Write Files and Access Network**
+   in *Preferences › Scripting & Expressions*.
+2. Apply Flinch to any layer and press **Twitch Presets › Convert...** at the end of its panel.
+3. Choose a folder (subfolders are included) or some presets, and click **Convert**.
+4. In the menu of the *Effects & Presets* panel, choose **Refresh List**. The copies
+   are in *User Presets › Flinch* unless you chose another folder.
+
+The original presets are never changed, and nothing is overwritten. Values,
+keyframes, expressions and other effects in the preset are kept, and **Style** is set to
+**OG Twitch** so that the twitches happen at the same moments. A list shows anything that
+could not be converted.
+
+The converter is also a script that works without the plugin: *File › Scripts › Run Script
+File…* and pick `scripts/Convert Twitch Presets.jsx` from the repository.
+
+It converts presets, not projects: compositions that already use Twitch keep using it.
+
 ## Uninstalling
 
 Delete the `Flinch` folder inside the After Effects `Plug-ins` folder.
@@ -50,7 +72,7 @@ automatically.
 
 | | Status |
 |---|---|
-| After Effects 2026, Windows x64 | Tested |
+| After Effects 2026 and 2027, Windows x64 | Tested |
 | After Effects 2022–2025, Windows x64 | Expected to work, not tested |
 | After Effects 2022+, macOS (Apple Silicon / Intel) | Builds and passes tests in CI; not tested inside After Effects yet |
 | Older than After Effects 2022 | Not supported (no Multi-Frame Rendering; untested) |

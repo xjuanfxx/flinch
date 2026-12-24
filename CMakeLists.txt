@@ -42,6 +42,12 @@ add_executable(test_render tests/test_render.cpp)
 target_link_libraries(test_render PRIVATE flinch_core)
 add_test(NAME render COMMAND test_render)
 
+# The preset converter is a script for After Effects whose conversion also runs in Node.
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+  add_test(NAME presets COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_presets.js)
+endif()
+
 # --- GPU kernels and backends ------------------------------------------------
 # One kernel source (plugin/gpu/flinch_kernels.inc) feeds three backends:
 # OpenCL and Metal compile it at runtime from embedded text; CUDA embeds PTX
@@ -131,8 +137,16 @@ if(NOT EXISTS "${AE_SDK_DIR}/Headers/AE_Effect.h")
 endif()
 
 set(pipl_src "${CMAKE_CURRENT_SOURCE_DIR}/plugin/FlinchPiPL.r")
+# The panel has a button that runs the preset converter, so the script goes inside the plugin.
+set(converter_header "${CMAKE_CURRENT_BINARY_DIR}/script/convert_presets_script.h")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/script")
+flinch_embed("${converter_header}" kConvertPresetsScript
+             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/Convert Twitch Presets.jsx")
 set(plugin_sources
   plugin/Flinch.cpp
+  plugin/Support.cpp
+  plugin/OpenUrl.cpp
+  "${converter_header}"
   "${AE_SDK_DIR}/Util/AEGP_SuiteHandler.cpp"
   "${AE_SDK_DIR}/Util/MissingSuiteError.cpp")
 
@@ -187,4 +201,8 @@ endif()
 target_include_directories(Flinch PRIVATE
   "${AE_SDK_DIR}/Headers" "${AE_SDK_DIR}/Headers/SP"
   "${AE_SDK_DIR}/Resources" "${AE_SDK_DIR}/Util")
+target_include_directories(Flinch PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/script")
 target_link_libraries(Flinch PRIVATE flinch_gpu)
+if(APPLE)
+  target_link_libraries(Flinch PRIVATE "-framework CoreServices")
+endif()

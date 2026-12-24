@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Flinch does not work as it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? A screenshot or a short video helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it too?
+      description: The steps, or the settings of the effect. You can also drag a small project (zipped) here.
+      placeholder: |
+        1. Apply Flinch to an adjustment layer
+        2. Enable Slide
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Flinch version
+      description: 'The "Found a Bug?" button of the effect fills in this and the fields below.'
+    validations:
+      required: true
+  - type: input
+    id: after-effects
+    attributes:
+      label: After Effects version
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15 (Apple M2)...
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: What the About box of Flinch says, plus your graphics card if you know it.

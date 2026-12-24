@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
     flinch::Params p;
     int frames = 120;
     double fps = 30.0, width = 1920.0, height = 1080.0;
-    flinch::RandomMode mode = flinch::RandomMode::Stateless;
+    flinch::Style mode = flinch::Style::Classic;
 
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
         if (a == "--frames") frames = std::atoi(next());
         else if (a == "--fps") fps = num();
         else if (a == "--size") { width = num(); height = num(); }
-        else if (a == "--legacy") mode = flinch::RandomMode::Legacy;
+        else if (a == "--legacy") mode = flinch::Style::Twitch;
         else if (a == "--speed") p.speed = num();
         else if (a == "--amount") p.amount = num();
         else if (a == "--ease-in") p.ease_in = num();

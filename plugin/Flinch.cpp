@@ -10,9 +10,11 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <type_traits>
 
 #include "AE_EffectGPUSuites.h"
 #include "FlinchGpuRender.h"
+#include "Support.h"
 #include "flinch_core.h"
 #include "flinch_render.h"
 
@@ -90,7 +92,7 @@ PF_Err add_int(PF_InData* in_data, const char* name, int lo, int hi, int dflt, i
     return PF_Err_NONE;
 }
 
-// Supervised: AE notifies us on change so the operator group can be dimmed.
+// Supervised: AE notifies us on change so other parameters can be dimmed.
 PF_Err add_checkbox(PF_InData* in_data, const char* name, bool dflt, int index) {
     PF_ParamDef def;
     PF_ADD_CHECKBOXX(name, dflt ? TRUE : FALSE, PF_ParamFlag_SUPERVISE, disk_id(index));
@@ -98,10 +100,15 @@ PF_Err add_checkbox(PF_InData* in_data, const char* name, bool dflt, int index) 
 }
 
 PF_Err add_popup(PF_InData* in_data, const char* name, int choices, int dflt, const char* items,
-                 int index) {
+                 int index, PF_ParamFlags flags = 0) {
     PF_ParamDef def;
-    AEFX_CLR_STRUCT(def);
-    PF_ADD_POPUP(name, choices, A_short(dflt), items, disk_id(index));
+    PF_ADD_POPUPX(name, choices, A_short(dflt), items, flags, disk_id(index));
+    return PF_Err_NONE;
+}
+
+PF_Err add_button(PF_InData* in_data, const char* name, const char* label, int index) {
+    PF_ParamDef def;
+    PF_ADD_BUTTON(name, label, 0, PF_ParamFlag_SUPERVISE, disk_id(index));
     return PF_Err_NONE;
 }
 
@@ -144,7 +151,10 @@ PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
     PF_Err err = PF_Err_NONE;
 
     // Must follow the order of FLINCH_PARAMS in Flinch.h.
-    ERR(add_popup(in_data, "Random Pattern", 2, 1, "Modern|Twitch Compatible", P_PATTERN));
+    // The choices are the values of flinch::Style.
+    ERR(add_popup(in_data, "Style", 3, int(flinch::Style::Twitch), "Classic|OG Twitch|Modern", P_STYLE,
+                  PF_ParamFlag_SUPERVISE));
+    ERR(add_float(in_data, "Lens Look", 0, 100, 0, 100, 100, P_LENS_LOOK));
     // GPU when After Effects renders on the GPU and the kernels load; otherwise the CPU.
     ERR(add_popup(in_data, "Render Using", 2, RENDER_GPU_OR_CPU, "GPU (CPU fallback)|CPU Only",
                   P_RENDER_USING));
@@ -154,7 +164,7 @@ PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
     ERR(begin_group(in_data, "Behaviour", P_BEHAVIOUR_START, true));
     ERR(add_float(in_data, "Ease In", 0, 100, 0, 5, 1, P_EASE_IN));
     ERR(add_float(in_data, "Ease Out", 0, 100, 0, 5, 1, P_EASE_OUT));
-    ERR(add_popup(in_data, "Border", 4, 1, "Mirror|Tile|Transparent|Stretch Edges", P_BORDER));
+    ERR(add_popup(in_data, "Border", 5, 1, "Mirror|Tile|Transparent|Stretch Edges|Expand", P_BORDER));
     ERR(add_checkbox(in_data, "Show Twitch Only", false, P_SHOW_TWITCH_ONLY));
     ERR(add_int(in_data, "Seed", 0, 999, 0, P_SEED));
     ERR(add_float(in_data, "Randomize Minimum", 0, 100, 0, 100, 0, P_RAND_MIN));
@@ -174,9 +184,14 @@ PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
 
     ERR(add_operator_head(in_data, "Blur", P_BLUR_START));
     ERR(add_color(in_data, "Blur Tint", 255, 255, 255, P_BLUR_TINT));
+    ERR(add_float(in_data, "Blur Holdout", 0, 1000000, 0, 1, 0, P_BLUR_HOLDOUT));
+    ERR(add_float(in_data, "Blur Holdout Sharpness", 0, 1000000, 0, 5, 1, P_BLUR_HOLDOUT_SHARPNESS));
     ERR(add_float(in_data, "Blur Boost", 0, 1000, 0, 500, 100, P_BLUR_BOOST));
     ERR(add_float(in_data, "Blur Opacity", 0, 100, 0, 100, 100, P_BLUR_OPACITY));
+    ERR(add_popup(in_data, "Blur Transfer Mode", 6, 2, "None|Normal|Screen|Add|Multiply|Overlay",
+                  P_BLUR_MODE));
     ERR(add_float(in_data, "Blur Aspect", -1, 1, -1, 1, 0, P_BLUR_ASPECT));
+    ERR(add_checkbox(in_data, "Use Lens Blur", false, P_BLUR_LENS));
     ERR(add_int(in_data, "Unique Blur Seed", 0, 999, 0, P_BLUR_SEED));
     ERR(end_group(in_data, P_BLUR_END));
 
@@ -222,11 +237,15 @@ PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
 
     ERR(end_group(in_data, P_OPERATORS_END));
 
+    ERR(add_button(in_data, "Twitch Presets", "Convert...", P_CONVERT_PRESETS));
+    ERR(add_button(in_data, "Support", "Found a Bug?", P_REPORT_BUG));
+
     out_data->num_params = P_NUM_PARAMS;
     return err;
 }
 
-// Dims the group of every operator disabled in "Enable", like Twitch does.
+// Dims the group of every operator disabled in "Enable", like Twitch does, and Lens Look in the
+// styles that ignore it.
 PF_Err UpdateParamsUI(PF_InData* in_data, PF_ParamDef* params[]) {
     struct Link {
         int enable, group;
@@ -238,15 +257,16 @@ PF_Err UpdateParamsUI(PF_InData* in_data, PF_ParamDef* params[]) {
     };
     PF_Err err = PF_Err_NONE;
     AEGP_SuiteHandler suites(in_data->pica_basicP);
-    for (const Link& link : kLinks) {
-        const bool enabled = params[link.enable]->u.bd.value != 0;
-        PF_ParamDef def = *params[link.group];
+    auto enable = [&](int index, bool enabled) {
+        PF_ParamDef def = *params[index];
         const bool disabled_now = (def.ui_flags & PF_PUI_DISABLED) != 0;
-        if (disabled_now == !enabled) continue;
+        if (disabled_now == !enabled) return;
         if (enabled) def.ui_flags &= ~PF_PUI_DISABLED;
         else def.ui_flags |= PF_PUI_DISABLED;
-        ERR(suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, link.group, &def));
-    }
+        ERR(suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, index, &def));
+    };
+    for (const Link& link : kLinks) enable(link.group, params[link.enable]->u.bd.value != 0);
+    enable(P_LENS_LOOK, params[P_STYLE]->u.pd.value == int(flinch::Style::Modern));
     return err;
 }
 
@@ -301,12 +321,17 @@ flinch::Params read_params(PF_InData* in_data, A_long time, double pixel_scale, 
     p.ease_out = r.fval(P_EASE_OUT, err);
     p.randomize_min = r.fval(P_RAND_MIN, err);
     p.seed = r.ival(P_SEED, err);
+    p.lens_look = r.fval(P_LENS_LOOK, err);
 
     read_operator(r, P_BLUR_ENABLE, P_BLUR_START, p.blur, P_BLUR_SEED, err);
     p.blur_aspect = r.fval(P_BLUR_ASPECT, err);
     p.blur_boost = r.fval(P_BLUR_BOOST, err);
     p.blur_opacity = r.fval(P_BLUR_OPACITY, err);
     p.blur_tint = r.color(P_BLUR_TINT, err);
+    p.blur_holdout = r.fval(P_BLUR_HOLDOUT, err);
+    p.blur_holdout_sharpness = r.fval(P_BLUR_HOLDOUT_SHARPNESS, err);
+    p.blur_mode = static_cast<flinch::BlendMode>(r.popup(P_BLUR_MODE, err));
+    p.blur_lens = r.bval(P_BLUR_LENS, err);
 
     read_operator(r, P_COLOR_ENABLE, P_COLOR_START, p.color, P_COLOR_SEED, err);
     p.colorize = r.color(P_COLOR_COLORIZE, err);
@@ -337,9 +362,8 @@ flinch::Params read_params(PF_InData* in_data, A_long time, double pixel_scale, 
 // Commands
 // ---------------------------------------------------------------------------
 
-// The About box is plain text, at most PF_MAX_EFFECT_MSG_LEN (255) chars; \r breaks lines.
-// Besides the version it shows the GPU state, to diagnose renders that stay on the CPU.
-PF_Err About(PF_OutData* out_data) {
+// The version and the GPU state, to diagnose renders that stay on the CPU.
+flinch::support::Report make_report() {
     std::string gpu;
     const int framework = g_status.framework.load();
     if (framework == PF_GPU_Framework_NONE) {
@@ -351,11 +375,36 @@ PF_Err About(PF_OutData* out_data) {
         gpu = std::string(framework_name(framework)) + " failed: " + g_status.gpu_error;
     }
     static const char* const kRender[] = {"none yet", "CPU", "GPU"};
+    const std::string version = std::to_string(FLINCH_MAJOR_VERSION) + "." + std::to_string(FLINCH_MINOR_VERSION) +
+                                "." + std::to_string(FLINCH_BUG_VERSION);
+    return {version, gpu, kRender[g_status.last_render.load()]};
+}
+
+PF_Err About(PF_InData* in_data, PF_OutData* out_data) {
+    const flinch::support::Report report = make_report();
+    if (flinch::support::show_about(in_data, report)) return PF_Err_NONE;
+    // After Effects' own box: plain text, at most PF_MAX_EFFECT_MSG_LEN (255) chars; \r breaks lines.
     std::snprintf(out_data->return_msg, sizeof(out_data->return_msg),
-                  "%s %d.%d.%d\rRandom jolts for your layers.\r\rGPU: %s\rLast frame: %s", FLINCH_NAME,
-                  FLINCH_MAJOR_VERSION, FLINCH_MINOR_VERSION, FLINCH_BUG_VERSION, gpu.c_str(),
-                  kRender[g_status.last_render.load()]);
+                  "%s %s by %s\r%s\r\rGPU: %s\rLast frame: %s", FLINCH_NAME, report.version.c_str(), FLINCH_AUTHOR,
+                  FLINCH_REPO_URL, report.gpu.c_str(), report.last_frame.c_str());
     return PF_Err_NONE;
+}
+
+PF_Err UserChangedParam(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* params[], int index) {
+    if (index == P_REPORT_BUG) {
+        flinch::support::report_bug(in_data, make_report());
+        return PF_Err_NONE;
+    }
+    if (index == P_CONVERT_PRESETS) {
+        if (!flinch::support::convert_presets(in_data)) {
+            std::snprintf(out_data->return_msg, sizeof(out_data->return_msg),
+                          "The preset converter could not start.\rYou can also run it from %s/tree/main/scripts",
+                          FLINCH_REPO_URL);
+            out_data->out_flags |= PF_OutFlag_DISPLAY_ERROR_MESSAGE;
+        }
+        return PF_Err_NONE;
+    }
+    return UpdateParamsUI(in_data, params);
 }
 
 PF_Err GlobalSetup(PF_OutData* out_data) {
@@ -382,8 +431,7 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* /*out_data*/, PF_PreRenderExtra
     ParamReader r(in_data, now);
     info->border = static_cast<flinch::Border>(r.popup(P_BORDER, err));
     info->show_twitch_only = r.bval(P_SHOW_TWITCH_ONLY, err);
-    const flinch::RandomMode mode =
-        r.popup(P_PATTERN, err) == 2 ? flinch::RandomMode::Legacy : flinch::RandomMode::Stateless;
+    const flinch::Style style = static_cast<flinch::Style>(r.popup(P_STYLE, err));
 
     // Offer the GPU render only when AE renders on the GPU, our kernels loaded on that
     // device (gpu_data) and the user did not pick CPU. Otherwise AE calls SmartRender.
@@ -396,7 +444,13 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* /*out_data*/, PF_PreRenderExtra
     const double fps = double(in_data->time_scale) / step;
 
     // Time does not depend on the layer size: decide first which frame to request.
-    const flinch::TimeState time = flinch::evaluate(p_now, p_prev, frame, fps, 1, 1, mode).time;
+    const flinch::TimeState time = flinch::evaluate(p_now, p_prev, frame, fps, 1, 1, style).time;
+    int64_t time_offset = time.frame_offset;
+    if (time_offset != 0 && in_data->total_time > 0) {
+        // Outside the clip After Effects may return any frame, so choose one inside it.
+        const int64_t last = std::max<int64_t>(frame, in_data->total_time / step - 1);
+        time_offset = flinch::frame_in_clip(frame + time_offset, last, style) - frame;
+    }
 
     // Request the whole layer (Slide/Scale can reveal any area) plus whatever AE asked
     // us to render. Keep it bounded: effects that expand the buffer (e.g. a shake
@@ -411,11 +465,13 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* /*out_data*/, PF_PreRenderExtra
     PF_CheckoutResult in_result;
     AEFX_CLR_STRUCT(in_result);
     ERR(extra->cb->checkout_layer(in_data->effect_ref, P_INPUT, kInputCheckout, &req,
-                                  now + time.frame_offset * step, step, in_data->time_scale,
+                                  now + A_long(time_offset) * step, step, in_data->time_scale,
                                   &in_result));
     if (err) return err;
 
-    info->state = flinch::evaluate(p_now, p_prev, frame, fps, in_result.ref_width, in_result.ref_height, mode);
+    info->state = flinch::evaluate(p_now, p_prev, frame, fps, in_result.ref_width, in_result.ref_height, style);
+    // Known for sure only when the pixels arrive; on the GPU they are always 32-bit.
+    info->state.clip = style == flinch::Style::Twitch && extra->input->bitdepth < 32;
     info->src_rect = in_result.result_rect;
 
     // AE only delivers the area with content (e.g. the box of a text under an
@@ -423,10 +479,15 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* /*out_data*/, PF_PreRenderExtra
     // the working canvas always cover the whole layer.
     const PF_LRect layer{0, 0, A_long(std::ceil(in_result.ref_width * ds_x)),
                          A_long(std::ceil(in_result.ref_height * ds_x))};
-    const PF_LRect max = union_rect(layer, in_result.max_result_rect);
-    info->canvas = union_rect(layer, in_result.result_rect);
-
+    PF_LRect max = union_rect(layer, in_result.max_result_rect);
+    if (info->border == flinch::Border::Expand && info->state.any_active()) {
+        const flinch::Margins m =
+            flinch::expand_margins(info->state, in_result.ref_width, in_result.ref_height, ds_x);
+        max = union_rect(max, {layer.left - m.left, layer.top - m.top, layer.right + m.right, layer.bottom + m.bottom});
+    }
     info->out_rect = intersect_rect(extra->input->output_request.rect, max);
+    info->canvas = union_rect(layer, in_result.result_rect);
+    if (info->border == flinch::Border::Expand) info->canvas = union_rect(info->canvas, info->out_rect);
     extra->output->result_rect = info->out_rect;
     extra->output->max_result_rect = max;
     extra->output->solid = FALSE;
@@ -435,7 +496,8 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* /*out_data*/, PF_PreRenderExtra
     return err;
 }
 
-// AE buffer ↔ flinch::Image conversion (premultiplied float RGBA, 0–1).
+// AE buffer ↔ flinch::Image conversion. AE buffers hold straight colors, images
+// premultiplied float RGBA, 0–1.
 template <class PixelT>
 struct Channel;
 template <>
@@ -470,7 +532,8 @@ void blit_to_image(PF_EffectWorld* w, flinch::Image& img, int ox, int oy) {
         for (int x = 0; x < w->width; ++x) {
             const int ix = x + ox;
             if (ix < 0 || ix >= img.width) continue;
-            img.at(ix, iy) = {row[x].red * inv, row[x].green * inv, row[x].blue * inv, row[x].alpha * inv};
+            img.at(ix, iy) = flinch::premultiply(
+                {row[x].red * inv, row[x].green * inv, row[x].blue * inv, row[x].alpha * inv});
         }
     });
 }
@@ -480,7 +543,7 @@ void from_image(const flinch::Image& img, PF_EffectWorld* w) {
     flinch::parallel_rows(w->height, [&](int y) {
         PixelT* row = row_ptr<PixelT>(w, y);
         for (int x = 0; x < w->width; ++x) {
-            const flinch::Pixel& p = img.at(x, y);
+            const flinch::Pixel p = flinch::unpremultiply(img.at(x, y));
             row[x].red = Channel<PixelT>::store(p.r);
             row[x].green = Channel<PixelT>::store(p.g);
             row[x].blue = Channel<PixelT>::store(p.b);
@@ -547,15 +610,17 @@ void render_world(PF_EffectWorld* in, PF_EffectWorld* out, const RenderInfo& inf
     }
 
     // Everything works in canvas coords (whole layer); outside the input is transparent.
-    flinch::Image canvas(cv.right - cv.left, cv.bottom - cv.top);
+    const bool covered = info.src_rect.left <= cv.left && info.src_rect.top <= cv.top &&
+                         info.src_rect.left + in->width >= cv.right && info.src_rect.top + in->height >= cv.bottom;
+    const int canvas_w = cv.right - cv.left, canvas_h = cv.bottom - cv.top;
+    flinch::Image canvas = covered ? flinch::Image::blank(canvas_w, canvas_h) : flinch::Image(canvas_w, canvas_h);
     blit_to_image<PixelT>(in, canvas, info.src_rect.left - cv.left, info.src_rect.top - cv.top);
 
-    // The Scale origin comes in full-resolution layer coords.
     flinch::FrameState st = info.state;
-    st.scale.origin.x -= cv.left / info.pixel_scale;
-    st.scale.origin.y -= cv.top / info.pixel_scale;
+    st.place_layer(-cv.left / info.pixel_scale, -cv.top / info.pixel_scale);  // in full-resolution pixels
+    st.clip = st.style == flinch::Style::Twitch && !std::is_same_v<PixelT, PF_PixelFloat>;
 
-    flinch::Image dst(out->width, out->height);
+    flinch::Image dst = flinch::Image::blank(out->width, out->height);
     flinch::render_frame(canvas, dst, st, pl, info.border);
     from_image<PixelT>(dst, out);
 }
@@ -720,7 +785,7 @@ extern "C" DllExport PF_Err PluginDataEntryFunction2(PF_PluginDataPtr inPtr,
                                                      const char* /*inHostVersion*/) {
     PF_Err result = PF_Err_INVALID_CALLBACK;  // the SDK macro writes to `result`
     result = PF_REGISTER_EFFECT_EXT2(inPtr, inPluginDataCallBackPtr, FLINCH_NAME, FLINCH_MATCH_NAME,
-                                     FLINCH_CATEGORY, AE_RESERVED_INFO, "EffectMain", FLINCH_SUPPORT_URL);
+                                     FLINCH_CATEGORY, AE_RESERVED_INFO, "EffectMain", FLINCH_REPO_URL);
     return result;
 }
 
@@ -729,11 +794,14 @@ PF_Err EffectMain(PF_Cmd cmd, PF_InData* in_data, PF_OutData* out_data, PF_Param
     PF_Err err = PF_Err_NONE;
     try {
         switch (cmd) {
-            case PF_Cmd_ABOUT: err = About(out_data); break;
+            case PF_Cmd_ABOUT: err = About(in_data, out_data); break;
             case PF_Cmd_GLOBAL_SETUP: err = GlobalSetup(out_data); break;
             case PF_Cmd_PARAMS_SETUP: err = ParamsSetup(in_data, out_data); break;
-            case PF_Cmd_UPDATE_PARAMS_UI:
-            case PF_Cmd_USER_CHANGED_PARAM: err = UpdateParamsUI(in_data, params); break;
+            case PF_Cmd_UPDATE_PARAMS_UI: err = UpdateParamsUI(in_data, params); break;
+            case PF_Cmd_USER_CHANGED_PARAM:
+                err = UserChangedParam(in_data, out_data, params,
+                                       static_cast<PF_UserChangedParamExtra*>(extra)->param_index);
+                break;
             case PF_Cmd_SMART_PRE_RENDER:
                 err = PreRender(in_data, out_data, static_cast<PF_PreRenderExtra*>(extra));
                 break;
