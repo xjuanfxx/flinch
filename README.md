@@ -72,8 +72,9 @@ the GPU filled in; you review it and tell what happened before sending anything.
 | `core/include/flinch_render.h` | Pixel processing (zoom, slide, blur, light, color) on float images. No After Effects dependency. |
 | `plugin/` | The After Effects adapter: parameters, PiPL resource, SmartFX pre-render/render, and the panel's buttons (`Support.cpp`). |
 | `plugin/gpu/` | GPU kernels written once (`flinch_kernels.inc`) plus the CUDA, OpenCL and Metal backends. |
-| `tests/` | Unit tests for the core, the renderer and the preset converter (needs Node.js). |
-| `tools/` | `flinch_curves` (dump per-frame state as CSV), `plot_curves.py` (plot it as SVG), `bench_render` (performance), `gpu_check` (run the GPU kernels and compare them with the CPU, or time them with `--time`, Windows), `render_frames` (render Flinch over a still image), `banner_art.py` + `make_banner.py` (draw the banner and animate its wordmark with Flinch). |
+| `installer/` | The installers: `windows/` is a program of its own (its wordmark is moved by Flinch's engine) and `macos/` makes a `.pkg`. |
+| `tests/` | Unit tests for the core, the renderer, the Windows setup and the preset converter (needs Node.js). |
+| `tools/` | `flinch_curves` (dump per-frame state as CSV), `plot_curves.py` (plot it as SVG), `bench_render` (performance), `gpu_check` (run the GPU kernels and compare them with the CPU, or time them with `--time`, Windows), `render_frames` (render Flinch over a still image), `banner_art.py` + `make_banner.py` (draw the banner and animate its wordmark with Flinch), `make_setup_art.py` (the artwork of the installers). |
 | `docs/behaviour.md` | How the effect behaves: timing, randomness and each operator. |
 | `scripts/` | Install scripts for Windows and macOS, and `Convert Twitch Presets.jsx`, which runs inside After Effects and is also built into the plugin. |
 | `docs/brand/` | Logo and banner: `flinch-icon.svg` (source), PNG icons at 256 and 1024 px, `flinch-banner.png` (still) and `flinch-banner.webp` (animated, rendered with Flinch itself). |
@@ -94,8 +95,12 @@ ctest --test-dir build -C Release --output-on-failure
 
 Output:
 
-- Windows: `build/Release/Flinch.aex`
-- macOS: `build/Flinch.plugin` (universal binary)
+- Windows: `build/Release/Flinch.aex`, and `build/Release/Flinch-Setup.exe` with the plugin inside
+- macOS: `build/Flinch.plugin` (universal binary); `installer/macos/pkg.sh build/Flinch.plugin Flinch.pkg`
+  makes the installer
+
+To work on the look of the Windows setup, build `FlinchSetupPreview`: the same window as a
+rehearsal, which installs nothing.
 
 **CUDA kernels (Windows).** They are compiled to PTX with `nvcc` from CUDA 12.8.
 CMake looks for it in `CUDA_PATH` or `%USERPROFILE%\Tools\cuda-12.8`; the
@@ -115,13 +120,14 @@ The `AE_SDK_DIR` environment variable, or a copy of those three folders in
 builds and tests the core and the tools, and skips the plugin.
 
 Every push is also built and tested on GitHub Actions for both platforms; the
-plugins can be downloaded from the run's artifacts.
+plugins and the installers can be downloaded from the run's artifacts.
 
 ## Installing
 
-Prebuilt plugins are attached to each [release](../../releases); the
-step-by-step guide (including manual install and compatibility) is in
-[INSTALL.md](INSTALL.md). From a source build:
+Each [release](../../releases) has an installer for Windows (`Flinch-Setup.exe`) and
+another for macOS (`Flinch.pkg`), and the plugin on its own. The step-by-step guide
+(including manual install and compatibility) is in [INSTALL.md](INSTALL.md). From a
+source build:
 
 **Windows** (asks for administrator rights, since the plug-ins folder is in
 Program Files):

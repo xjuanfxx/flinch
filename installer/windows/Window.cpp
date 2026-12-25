@@ -804,7 +804,11 @@ Machine real_machine() {
                 return in ? register_uninstaller(FLINCH_VERSION_TEXT) : clean ? unregister_uninstaller() : Result{};
             },
             // Through the desktop, so nothing inherits the administrator rights.
-            [](const std::wstring& what) { ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + what + L"\"").c_str(), nullptr, SW_SHOWNORMAL); }};
+            [](const std::wstring& what) {
+                wchar_t windows[MAX_PATH];
+                if (!GetWindowsDirectoryW(windows, MAX_PATH)) return;
+                ShellExecuteW(nullptr, L"open", (std::wstring(windows) + L"\\explorer.exe").c_str(), (L"\"" + what + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+            }};
 }
 
 int run_silent(bool in) {
@@ -1006,6 +1010,7 @@ int run_window(HINSTANCE instance, Machine machine, bool uninstall_first) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     using namespace flinch::setup;
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);  // see DEPENDENTLOADFLAG in CMakeLists.txt
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     int argc = 0;
     PWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);

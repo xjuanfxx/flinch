@@ -19,7 +19,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Win {
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, IntPtr t);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, int[] r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
@@ -34,8 +34,8 @@ function Wait-Until([scriptblock]$Test, [int]$Seconds = 20) {
 }
 function Open-Setup([string[]]$Arguments) {
   $script:process = if ($Arguments) { Start-Process $Setup $Arguments -PassThru } else { Start-Process $Setup -PassThru }
-  if (-not (Wait-Until { [Win]::FindWindowW("FlinchSetup", $null) -ne [IntPtr]::Zero })) { throw "The window did not open." }
-  $script:window = [Win]::FindWindowW("FlinchSetup", $null)
+  if (-not (Wait-Until { [Win]::FindWindowW("FlinchSetup", [IntPtr]::Zero) -ne [IntPtr]::Zero })) { throw "The window did not open." }
+  $script:window = [Win]::FindWindowW("FlinchSetup", [IntPtr]::Zero)
   $r = New-Object int[] 4
   [Win]::GetClientRect($window, $r) | Out-Null
   $script:size = $r[2], $r[3]

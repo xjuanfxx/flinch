@@ -5,16 +5,40 @@ After Effects 2022 or later; see [Compatibility](#compatibility).
 
 ## Windows
 
+1. Download `Flinch-Setup.exe` from the release and open it.
+2. Windows does not know the program yet and shows *Windows protected your PC*. Click
+   **More info**, then **Run anyway**, and give it administrator permission.
+3. Click **Install**. Every After Effects on the computer is on the timeline; click a version
+   to leave it out.
+4. Open After Effects and apply **Effect › Flinch › Flinch** to a layer.
+
+Run a newer setup to update: it replaces the copy you have, also if you installed it by hand.
+
+`Flinch-Setup.exe --silent` installs without a window, and `--uninstall --silent` removes it.
+The exit code is 0 if it worked, 1 if something failed, 2 if there is no After Effects 2022 or
+later, and 3 if After Effects is open.
+
+### By hand
+
 1. Download `Flinch-windows.zip` from the release and unzip it.
 2. Close After Effects.
 3. Create this folder (adjust the year to your version of After Effects):
    `C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\Plug-ins\Flinch`
 4. Copy `Flinch.aex` into it. Windows will ask for administrator permission.
-5. Open After Effects and apply **Effect › Flinch › Flinch** to a layer.
 
 If you built Flinch from source, `scripts/install.ps1` does steps 3–4 for you.
 
 ## macOS (Apple Silicon and Intel)
+
+1. Download `Flinch.pkg` from the release and open it.
+2. The package is not signed with an Apple certificate, so macOS blocks it the first time.
+   Close the message, open *System Settings › Privacy & Security*, scroll down to
+   *Security* and click **Open Anyway** next to `Flinch.pkg`.
+3. Follow the installer. It puts Flinch in every After Effects of your *Applications*
+   folder, 2022 or later, and replaces the copy you have, also if you installed it by hand.
+4. Restart After Effects and apply **Effect › Flinch › Flinch** to a layer.
+
+### By hand
 
 1. Download `Flinch-macos.zip` from the release and unzip it. You get `Flinch.plugin`.
 2. Close After Effects.
@@ -29,7 +53,6 @@ If you built Flinch from source, `scripts/install.ps1` does steps 3–4 for you.
    The first command removes the "downloaded from the internet" flag; without
    it macOS may refuse to load the plugin, because the build is only ad-hoc
    signed (not notarized). Adjust the year to your version of After Effects.
-4. Open After Effects and apply **Effect › Flinch › Flinch** to a layer.
 
 If you have the repository, `sh scripts/install-mac.sh /path/to/Flinch.plugin`
 does step 3 for you.
@@ -58,7 +81,12 @@ It converts presets, not projects: compositions that already use Twitch keep usi
 
 ## Uninstalling
 
-Delete the `Flinch` folder inside the After Effects `Plug-ins` folder.
+- **Windows:** *Settings › Apps › Installed apps › Flinch*, or open the setup again and click
+  **Uninstall**.
+- **macOS:** open `Uninstall Flinch.command` in `/Library/Application Support/Flinch`.
+- **Installed by hand:** delete the `Flinch` folder inside the After Effects `Plug-ins` folder.
+
+Your presets and projects stay as they are.
 
 ## GPU or CPU
 
