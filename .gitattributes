@@ -1,5 +1,6 @@
 *.sh text eol=lf
 *.yml text eol=lf
 *.command text eol=lf
+*.rtf text eol=lf
 installer/macos/scripts/* text eol=lf
 *.ttf binary

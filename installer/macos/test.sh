@@ -42,7 +42,10 @@ check "other plugins stay" test -e "$apps 2026/Plug-ins/Other.plugin" -a -e "$sh
 last="$RUNNER_TEMP/last"
 rm -rf "$last"
 pkgutil --expand "$pkg" "$last"
-cp "$last/Resources/conclusion.html" "$last/Resources/welcome.html"
+check "the pages carry the logo" test -s "$last/Resources/welcome.rtfd/hero.png" -a -s "$last/Resources/conclusion.rtfd/hero.png"
+check "the backgrounds are inside" test -s "$last/Resources/background-light.png" -a -s "$last/Resources/background-dark.png"
+rm -rf "$last/Resources/welcome.rtfd"
+cp -R "$last/Resources/conclusion.rtfd" "$last/Resources/welcome.rtfd"
 pkgutil --flatten "$last" "$RUNNER_TEMP/last.pkg"
 for dark in false true; do
   osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" || true

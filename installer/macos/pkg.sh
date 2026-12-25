@@ -12,10 +12,9 @@ trap 'rm -rf "$work"' EXIT
 
 value() { sed -n "s/^#define $1 *\"\{0,1\}\([^\"]*[^\" ]\)\"\{0,1\} *$/\1/p" plugin/Flinch.h; }
 version="$(value FLINCH_MAJOR_VERSION).$(value FLINCH_MINOR_VERSION).$(value FLINCH_BUG_VERSION)"
-author=$(value FLINCH_AUTHOR)
 repo=$(value FLINCH_REPO_URL)
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$author" && "$repo" == https://* ]] ||
-  { echo "Could not read the version, author and address in plugin/Flinch.h"; exit 1; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$repo" == https://* ]] ||
+  { echo "Could not read the version and address in plugin/Flinch.h"; exit 1; }
 
 base="$work/root/Library/Application Support/Flinch"
 mkdir -p "$base" "$work/scripts" "$work/resources"
@@ -43,15 +42,22 @@ pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts
   --identifier com.xjfx.Flinch.pkg --version "$version" --ownership recommended "$work/component.pkg"
 
 for page in welcome conclusion; do
-  sed -e "s|@VERSION@|$version|g" -e "s|@AUTHOR@|$author|g" -e "s|@REPO@|$repo|g" \
-    -e "/@STYLE@/{
-r $here/style.css
-d
-}" "$here/$page.html" > "$work/resources/$page.html"
+  sed -e "s|@VERSION@|$version|g" -e "s|@REPO@|$repo|g" "$here/$page.rtf" > "$work/resources/$page.rtf"
 done
-cp "$here/hero.png" "$work/resources/"
-sips -Z 132 docs/brand/flinch-icon-1024.png --out "$work/resources/icon.png" > /dev/null
+cp "$here"/background-*.png "$work/resources/"
 sed "s/@VERSION@/$version/g" "$here/distribution.xml" > "$work/distribution.xml"
 mkdir -p "$(dirname "$out")"
-productbuild --distribution "$work/distribution.xml" --resources "$work/resources" --package-path "$work" "$out"
+productbuild --distribution "$work/distribution.xml" --resources "$work/resources" --package-path "$work" "$work/plain.pkg"
+
+# The pages become rich text with the logo inside, which productbuild does not take. (In an
+# HTML page the installer leaves pictures out.)
+pkgutil --expand "$work/plain.pkg" "$work/product"
+for page in welcome conclusion; do
+  mkdir "$work/product/Resources/$page.rtfd"
+  mv "$work/product/Resources/$page.rtf" "$work/product/Resources/$page.rtfd/TXT.rtf"
+  cp "$here/hero.png" "$work/product/Resources/$page.rtfd/"
+  sed "s|\"$page\.rtf\"|\"$page.rtfd\"|" "$work/product/Distribution" > "$work/Distribution"
+  mv "$work/Distribution" "$work/product/Distribution"
+done
+pkgutil --flatten "$work/product" "$out"
 ls -lh "$out"

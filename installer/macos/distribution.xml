@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>Flinch</title>
-    <welcome file="welcome.html" mime-type="text/html"/>
-    <conclusion file="conclusion.html" mime-type="text/html"/>
-    <background file="icon.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
-    <background-darkAqua file="icon.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <welcome file="welcome.rtf"/>
+    <conclusion file="conclusion.rtf"/>
+    <background file="background-light.png" mime-type="image/png" alignment="bottomleft" scaling="proportional"/>
+    <background-darkAqua file="background-dark.png" mime-type="image/png" alignment="bottomleft" scaling="proportional"/>
     <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
     <volume-check>

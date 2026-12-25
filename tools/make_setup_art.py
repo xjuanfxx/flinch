@@ -4,18 +4,21 @@ repository, so this only runs again when the brand changes.
 - installer/windows/Wordmark.h      the FLINCH wordmark as outlines
 - installer/windows/Flinch.ico      the icon of the setup
 - installer/windows/fonts/*.ttf     Inter, cut down to the Latin letters
-- installer/macos/hero.png          the wordmark flinching (animated PNG), only when the path
-                                    of FlinchSetupPreview.exe is given: Flinch itself moves it
+- installer/macos/background-*.png  what is behind the Mac installer, light and dark
+- installer/macos/hero.png          the wordmark in the middle of a twitch, only when the path
+                                    of FlinchSetupPreview.exe is given: Flinch itself draws it
 
 The fonts are looked up as in banner_art.py. Needs Pillow, numpy and fonttools.
 """
 import glob
+import math
 import os
 import subprocess
 import sys
 import tempfile
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw
 from fontTools import subset
 from fontTools.pens.basePen import decomposeQuadraticSegment
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -95,24 +98,62 @@ def write_font(name, folder):
 
 
 def write_hero(program, path):
-    width, top, bottom = 640, 46, 202  # of the setup window: the part with the wordmark
-    scale = 1.3125                     # twice the 420 points it takes in the Mac installer
+    """The wordmark at the peak of a twitch. A still: the Mac installer does not play animations."""
+    width, top, bottom = 640, 46, 201  # of the setup window: the part with the wordmark
+    scale = 1.2                        # twice the 384 points it has in the installer
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run([os.path.abspath(program), "--logo", folder, str(scale)], check=True)
-        files = sorted(glob.glob(os.path.join(folder, "*.png")))[::2]  # 30 a second are enough
-        box = (0, round(top * scale), round(width * scale), round(bottom * scale))
-        frames = [Image.open(f).convert("RGB").crop(box) for f in files]
-    # Equal frames in a row become one that lasts longer; the still word closes the loop.
-    kept, times = [], []
-    for frame in frames:
-        if kept and frame.tobytes() == kept[-1].tobytes():
-            times[-1] += 33
-        else:
-            kept.append(frame)
-            times.append(33)
-    times[-1] += 3500
-    kept[0].save(path, save_all=True, append_images=kept[1:], duration=times, loop=0, optimize=True)
-    print(f"{path}: {len(kept)} frames, {os.path.getsize(path) // 1024} KB")
+        frames = []
+        for f in sorted(glob.glob(os.path.join(folder, "*.png"))):
+            box = (0, round(top * scale), round(width * scale), round(bottom * scale))
+            frames.append(np.asarray(Image.open(f).convert("RGB").crop(box)).astype(np.int16))
+    # The one with the most color on its edges.
+    peak = max(frames, key=lambda f: float((f.max(axis=2) - f.min(axis=2) > 90).sum()))
+    hero = Image.fromarray(peak.astype(np.uint8))
+    mask = Image.new("L", (hero.width * 4, hero.height * 4), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), 12 * 4, fill=255)
+    hero.putalpha(mask.resize(hero.size, Image.LANCZOS))
+    hero.save(path, dpi=(144, 144), optimize=True)
+    print(f"{path}: {os.path.getsize(path) // 1024} KB")
+
+
+def write_mac_background(path, dark):
+    """What is behind the Mac installer: the trace of the Windows setup, whose keyframe is one
+    more in the column of steps, and the author in the corner. In points of its window."""
+    width, height, scale, fine = 620, 418, 2, 4
+    line_y, key_x, unit, tall = 330, 23.5, 13, 58
+    base = np.array(banner_art.INK if dark else (247, 245, 240), float)
+    glow = np.array((30, 20, 74) if dark else (-22, -30, 4), float)
+    y, x = np.mgrid[0:height * scale, 0:width * scale] / scale
+    amount = np.exp(-(((x - 70) / 260) ** 2 + ((y - line_y) / 190) ** 2))[..., None]
+    rng = np.random.default_rng(1)  # dithered, or the glow shows bands
+    pixels = np.floor(np.clip(base + glow * amount + rng.random((height * scale, width * scale, 1)), 0, 255))
+    image = Image.fromarray(pixels.astype(np.uint8))
+
+    big = Image.new("RGBA", (width * scale * fine, height * scale * fine))
+    draw, k = ImageDraw.Draw(big), scale * fine
+    quiet = (*(banner_art.CREAM if dark else banner_art.INK), 70)
+    strong = (*banner_art.LIME, 255) if dark else (*banner_art.VIOLET, 255)
+    center = key_x + 12 + 3 * unit
+
+    def bump(v):
+        return math.exp(-v * v)
+
+    def beat(d):
+        return bump(d * 1.5) - 0.44 * bump((d - 1.3) * 1.7) + 0.12 * bump((d - 2.6) * 1.6)
+
+    draw.line((0, line_y * k, key_x * k, line_y * k), quiet, round(1.5 * k))
+    draw.line(((center + 4.3 * unit) * k, line_y * k, width * k, line_y * k), quiet, round(1.5 * k))
+    points = [(center + d / 100 * unit, line_y - beat(d / 100) * tall) for d in range(-300, 431)]
+    draw.line([(px * k, py * k) for px, py in points], strong, round(2.5 * k), joint="curve")
+    for r, fill in ((11, (0, 0, 0, 0)), (7, strong)):
+        draw.polygon([((key_x + dx * r) * k, (line_y + dy * r) * k) for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))], fill)
+    draw.text((20 * k, 396 * k), "xjuanfxx", (*(banner_art.CREAM if dark else banner_art.INK), 120),
+              banner_art.font("Inter-Regular.ttf", 12 * k), anchor="ls")
+    art = big.resize(image.size, Image.LANCZOS)
+    image.paste(art, (0, 0), art)
+    image.save(path, dpi=(144, 144), optimize=True)
+    print(f"{path}: {os.path.getsize(path) // 1024} KB")
 
 
 def main():
@@ -123,8 +164,11 @@ def main():
         write_font(name, fonts)
     banner_art.icon(256).save(os.path.join(WINDOWS, "Flinch.ico"),
                               sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+    mac = os.path.join(banner_art.ROOT, "installer", "macos")
+    write_mac_background(os.path.join(mac, "background-light.png"), dark=False)
+    write_mac_background(os.path.join(mac, "background-dark.png"), dark=True)
     if len(sys.argv) > 1:
-        write_hero(sys.argv[1], os.path.join(banner_art.ROOT, "installer", "macos", "hero.png"))
+        write_hero(sys.argv[1], os.path.join(mac, "hero.png"))
 
 
 if __name__ == "__main__":
