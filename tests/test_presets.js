@@ -171,5 +171,61 @@ for (const bad of ["Videocopilot Twitch", twitchPreset().substr(0, 5000)]) {
     check(threw, "refuses damaged files");
 }
 
+// ----- Reading and writing the files -----
+// The File and Folder of After Effects, on a disk in memory. As in ExtendScript, `name` is URI-encoded
+// and a path given as text has its %XX decoded. `shown` gives displayName, the name for people to
+// read: macOS may leave out the extension, and some versions of Adobe's apps return "" there.
+function runOnDisk(disk, shown) {
+    const decode = (t) => t.replace(/(%[0-9A-F]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch (e) { return m; } });
+    const folders = () => Object.keys(disk).filter((k) => disk[k] === null);
+    class Item {
+        constructor(at) { this.path = decode(at); }
+        get base() { return this.path.split("/").pop(); }
+        get name() { return encodeURIComponent(this.base); }
+        get displayName() { return shown(this.base); }
+        get fsName() { return this.path; }
+        get absoluteURI() { return this.path.split("/").map(encodeURIComponent).join("/"); }
+        get parent() { return this.path.lastIndexOf("/") > 0 ? new Folder(encodeURI(this.path.substr(0, this.path.lastIndexOf("/")))) : null; }
+        get exists() { return this.path in disk; }
+        static decode(t) { return decodeURIComponent(t); }
+        static encode(t) { return encodeURIComponent(t); }
+    }
+    class File extends Item {
+        open(mode) { if (mode === "w") disk[this.path] = ""; return this.exists && folders().includes(this.parent.path); }
+        read() { return disk[this.path]; }
+        write(data) { disk[this.path] += data; return true; }
+        close() { return true; }
+    }
+    class Folder extends Item {
+        create() { disk[this.path] = null; return true; }
+        getFiles() {
+            return Object.keys(disk).filter((k) => k.substr(0, k.lastIndexOf("/")) === this.path && k !== this.path)
+                .map((k) => new (disk[k] === null ? Folder : File)(k.split("/").map(encodeURIComponent).join("/")));
+        }
+    }
+    let tools = null;
+    vm.runInNewContext(fs.readFileSync(path.join(root, "scripts", "Convert Twitch Presets.jsx"), "utf8"),
+                       {escape, unescape, File, Folder, app: {version: "26.5"}, $: {global: {FLINCH_PRESETS_TEST: (t) => { tools = t; }}}});
+    return {tools, File, Folder};
+}
+for (const [kind, shown] of [["", (n) => n], [" (hidden extensions)", (n) => n.replace(/\.[^.]+$/, "")], [" (no visible names)", () => ""]]) {
+    const src = twitchPreset(), names = ["My Twitch.ffx", "Glitch \u00f1 #1.FFX", "50% off.ffx", "a%20b.ffx"];
+    const disk = {"/in": null, "/in/Sub \u00e9": null, "/in/notes.txt": "Videocopilot Twitch", "/out": null};
+    for (const n of names) disk["/in/" + n] = disk["/in/Sub \u00e9/" + n] = src;
+    const {tools, File, Folder} = runOnDisk(disk, shown), expected = convert(src).data;
+    const found = tools.presetsIn(new Folder("/in"), [], []);
+    check(found.length === names.length * 2, "finds the presets of a folder" + kind);
+    const r = tools.run(found, new Folder("/out/Flinch"));
+    check(r.converted === found.length && r.problems.length === 0, "converts the presets of a folder" + kind);
+    for (const n of names) {
+        const to = n.replace(/\.FFX$/, ".ffx");
+        check(disk["/out/Flinch/" + to] === expected && disk["/out/Flinch/Sub \u00e9/" + to] === expected, n + " keeps its name" + kind);
+        check(disk["/in/" + n] === src, "the original stays as it is" + kind);
+    }
+    check(tools.run(found, new Folder("/out/Flinch")).same === found.length, "a second time writes nothing" + kind);
+    tools.run([{file: new File("/in/My Twitch.ffx"), path: []}], new Folder("/out/One"));
+    check(disk["/out/One/My Twitch.ffx"] === expected, "a single file keeps its name" + kind);
+}
+
 console.log(failures ? failures + " failures" : "all preset tests passed");
 process.exit(failures ? 1 : 0);

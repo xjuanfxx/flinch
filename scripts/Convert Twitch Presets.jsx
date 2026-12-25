@@ -455,11 +455,20 @@ if (typeof module !== "undefined" && module.exports) {
             if (!file.open("w") || !file.write(data) || !file.close()) throw new Error("could not write the file");
             if (readBytes(file) !== data) throw new Error("the file was not written correctly");
         }
+        // The real name of a file or folder. Not displayName: that one is for people to read, so
+        // macOS may leave out the extension, and some versions of Adobe's apps return "" there.
+        function nameOf(item) {
+            return File.decode(item.name);
+        }
+        // Address of something inside a folder. Encoded, because File and Folder decode any %XX.
+        function inside(folder, name) {
+            return folder.absoluteURI + "/" + File.encode(name);
+        }
         function presetsIn(folder, path, out) {
             var items = folder.getFiles();
             for (var i = 0; i < items.length; i++) {
-                if (items[i] instanceof Folder) presetsIn(items[i], path.concat([items[i].displayName]), out);
-                else if (/\.ffx$/i.test(items[i].displayName)) out.push({file: items[i], path: path});
+                if (items[i] instanceof Folder) presetsIn(items[i], path.concat([nameOf(items[i])]), out);
+                else if (/\.ffx$/i.test(nameOf(items[i]))) out.push({file: items[i], path: path});
             }
             return out;
         }
@@ -479,7 +488,7 @@ if (typeof module !== "undefined" && module.exports) {
             makeFolder(folder);
             var base = name.replace(/\.ffx$/i, "");
             for (var n = 1; ; n++) {
-                var file = new File(folder.fsName + "/" + base + (n > 1 ? " " + n : "") + ".ffx");
+                var file = new File(inside(folder, base + (n > 1 ? " " + n : "") + ".ffx"));
                 if (!file.exists) {
                     writeBytes(file, data);
                     return true;
@@ -491,14 +500,15 @@ if (typeof module !== "undefined" && module.exports) {
         function run(presets, target) {
             var r = {converted: 0, same: 0, skipped: 0, problems: []};
             for (var i = 0; i < presets.length; i++) {
-                var p = presets[i], name = p.file.displayName;
+                var p = presets[i], name = nameOf(p.file), folder = target;
                 try {
                     var c = FlinchPresets.convert(readBytes(p.file));
                     if (!c) {
                         r.skipped++;
                         continue;
                     }
-                    if (save(new Folder([target.fsName].concat(p.path).join("/")), name, c.data)) r.converted++;
+                    for (var d = 0; d < p.path.length; d++) folder = new Folder(inside(folder, p.path[d]));
+                    if (save(folder, name, c.data)) r.converted++;
                     else r.same++;
                     for (var w = 0; w < c.warnings.length; w++) r.problems.push(name + ": " + c.warnings[w]);
                 } catch (e) {
