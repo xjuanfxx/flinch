@@ -55,6 +55,15 @@ function Save-Picture([string]$Name) {
   $g.ReleaseHdc($dc)
   $b.Save("$Out\$Name.png")
 }
+function Test-Browser([string]$Address) {
+  $found = Wait-Until {
+    $script:browser = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -ne "explorer.exe" -and $_.CommandLine -match $Address })
+    $browser.Count -gt 0 }
+  # Closed, so that the next address starts it again.
+  $browser | ForEach-Object { Stop-Process -Name ($_.Name -replace "\.exe$") -Force -ErrorAction SilentlyContinue }
+  Start-Sleep 1
+  $found
+}
 function Close-Setup {
   [Win]::PostMessageW($window, 0x100, [IntPtr]0x1B, [IntPtr]0) | Out-Null
   $process.WaitForExit(5000) | Out-Null
@@ -94,9 +103,11 @@ Start-Sleep 2
 Save-Picture "done"
 Check "only where it was asked to" (-not (Test-Path (Plugin 2024)))
 Click 516 26   # GitHub
-Check "GitHub opens in the browser" (Wait-Until {
-  @(Get-CimInstance Win32_Process | Where-Object { $_.Name -ne "explorer.exe" -and $_.CommandLine -like "*github.com/xjuanfxx/flinch*" }).Count -gt 0 })
-Check "it closes" (Close-Setup)
+Check "GitHub opens in the browser" (Test-Browser 'github\.com/xjuanfxx/flinch("|\s|$)')
+Click 60 442   # the author
+Check "the author's name opens the profile" (Test-Browser 'github\.com/xjuanfxx/?("|\s|$)')
+Click 530 432  # Close
+Check "it closes" ($process.WaitForExit(5000))
 
 # As Settings > Apps does it, with the copy it kept.
 $Setup = $copy

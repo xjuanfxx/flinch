@@ -101,6 +101,7 @@ int shot(Gfx& g, const std::wstring& name, const std::wstring& file, float scale
     Camera cam(g, r, name == L"confirm" || name == L"uninstalled", scale);
     cam.run(name == L"jolt" ? 0.42 : 2.0);
     if (name == L"skip") cam.scene.press(Act::Toggle, 0, cam.now);
+    if (name == L"author") cam.scene.hover(60, 442, cam.now);
     if (name == L"focus") cam.scene.key(VK_TAB, false, cam.now), cam.scene.key(VK_TAB, false, cam.now);
     if (name == L"working") cam.scene.press(Act::Install, -1, cam.now), cam.run(1.05);
     else if (name == L"done" || name == L"failed") cam.scene.press(Act::Install, -1, cam.now), cam.run(6);

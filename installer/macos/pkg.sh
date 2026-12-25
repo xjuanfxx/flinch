@@ -13,8 +13,11 @@ trap 'rm -rf "$work"' EXIT
 value() { sed -n "s/^#define $1 *\"\{0,1\}\([^\"]*[^\" ]\)\"\{0,1\} *$/\1/p" plugin/Flinch.h; }
 version="$(value FLINCH_MAJOR_VERSION).$(value FLINCH_MINOR_VERSION).$(value FLINCH_BUG_VERSION)"
 repo=$(value FLINCH_REPO_URL)
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$repo" == https://* ]] ||
-  { echo "Could not read the version and address in plugin/Flinch.h"; exit 1; }
+author=$(value FLINCH_AUTHOR)
+author_url=$(value FLINCH_AUTHOR_URL)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$author" && "$repo" == https://* &&
+  "$author_url" == https://* ]] ||
+  { echo "Could not read the version, author and addresses in plugin/Flinch.h"; exit 1; }
 
 base="$work/root/Library/Application Support/Flinch"
 mkdir -p "$base" "$work/scripts" "$work/resources"
@@ -42,7 +45,7 @@ pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts
   --identifier com.xjfx.Flinch.pkg --version "$version" --ownership recommended "$work/component.pkg"
 
 for page in welcome conclusion; do
-  sed -e "s|@VERSION@|$version|g" -e "s|@REPO@|$repo|g" "$here/$page.rtf" > "$work/resources/$page.rtf"
+  sed -e "s|@VERSION@|$version|g" -e "s|@REPO@|$repo|g" -e "s|@AUTHOR@|$author|g" -e "s|@AUTHOR_URL@|$author_url|g" "$here/$page.rtf" > "$work/resources/$page.rtf"
 done
 cp "$here"/background-*.png "$work/resources/"
 sed "s/@VERSION@/$version/g" "$here/distribution.xml" > "$work/distribution.xml"

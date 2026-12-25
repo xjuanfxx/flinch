@@ -210,7 +210,7 @@ std::vector<uint32_t> backdrop(int width, int height) {
 // ---------------------------------------------------------------------------
 
 enum class Phase { Home, Confirm, Working, Done, Failed };
-enum class Act { None, Toggle, Install, Uninstall, AskUninstall, Back, OpenAe, OpenRepo, Close, Minimize };
+enum class Act { None, Toggle, Install, Uninstall, AskUninstall, Back, OpenRepo, OpenAuthor, Close, Minimize };
 
 // What the window asks the computer to do. The preview replaces it with a rehearsal.
 struct Machine {
@@ -218,7 +218,7 @@ struct Machine {
     std::function<std::vector<fs::path>()> running;
     std::function<Result(const Host&, bool install)> work;
     std::function<Result(bool install, bool clean)> finish;  // `clean`: it worked in every version
-    std::function<void(const std::wstring&)> open;  // a program or an address
+    std::function<void(const std::wstring&)> open;  // an address, in the browser
 };
 
 struct Item {
@@ -459,21 +459,13 @@ private:
             case Act::AskUninstall: phase_ = Phase::Confirm; break;
             case Act::Back: phase_ = Phase::Home; break;
             case Act::OpenRepo: machine_.open(FLINCH_REPO_TEXT); break;
-            case Act::OpenAe:
-                machine_.open(newest().exe.wstring());
-                [[fallthrough]];
+            case Act::OpenAuthor: machine_.open(FLINCH_AUTHOR_URL_TEXT); break;
             case Act::Close:
                 if (!busy()) DestroyWindow(window);
                 break;
             case Act::Minimize: ShowWindow(window, SW_MINIMIZE); break;
         }
         hot_ = {};
-    }
-
-    const Host& newest() const {
-        for (size_t i = items_.size(); i-- > 0;)
-            if (items_[i].done && items_[i].host.label != L"Beta") return items_[i].host;
-        return items_.back().host;
     }
 
     void play(double now, bool install) {
@@ -686,7 +678,7 @@ private:
                 if (!installing_) return {L"Flinch is uninstalled", L"Your presets are still in their folders.", L"Close", Act::Close};
                 return {L"Flinch is installed",
                         note_.empty() ? L"It is in Effect > Flinch > Flinch. To bring your old Twitch presets, use Convert at the end of its panel." : note_,
-                        L"Open After Effects " + newest().label, Act::OpenAe, true, L"Close", Act::Close};
+                        L"Close", Act::Close};
             case Phase::Failed:
                 return {(installing_ ? L"Flinch was not installed in After Effects " : L"Flinch is still in After Effects ") + names([](const Item& i) { return i.failed; }),
                         problem_, L"Try again", installing_ ? Act::Install : Act::Uninstall, true, L"Close", Act::Close};
@@ -701,7 +693,6 @@ private:
         p.text(c.text, g_.body.Get(), kMargin, y, color(kMuted), 470);
 
         const float top = kH - 24 - 40, bottom = kH - 24;
-        p.text(FLINCH_AUTHOR_TEXT, g_.fine.Get(), kMargin, bottom - 18, color(kCream, 0.42f));
         float right = kW - kMargin;
         if (!c.main.empty()) {
             const float w = std::max(136.0f, g_.width(c.main, g_.button.Get()) + 52);
@@ -741,6 +732,14 @@ private:
         p.label(L"GitHub", g_.fine.Get(), repo.area, color(kCream, hot ? 1.0f : 0.8f));
         if (focused(repo)) p.slab({repo.area.left - 4, repo.area.top - 3, repo.area.right + 4, repo.area.bottom + 3}, color(kLime), 2);
         controls_.push_back(repo);
+
+        const float left = kMargin, right = left + g_.width(FLINCH_AUTHOR_TEXT, g_.fine.Get()), top = kH - 42;
+        const Control author{Act::OpenAuthor, kFrame, {left - 8, top - 7, right + 8, top + 22}};
+        const auto tone = color(kCream, hot_ == author ? 1.0f : 0.42f);
+        p.text(FLINCH_AUTHOR_TEXT, g_.fine.Get(), left, top, tone);
+        if (hot_ == author) p.line(left, top + 16.5f, right, top + 16.5f, tone, 1);
+        if (focused(author)) p.slab({author.area.left - 4, author.area.top, author.area.right + 4, author.area.bottom}, color(kLime), 2);
+        controls_.push_back(author);
         const D2D1_RECT_F close{kW - 46, 10, kW - 14, 42}, least{kW - 80, 10, kW - 48, 42};
         for (const auto& [act, r] : {std::pair(Act::Minimize, least), std::pair(Act::Close, close)}) {
             if (act == Act::Close && busy()) continue;

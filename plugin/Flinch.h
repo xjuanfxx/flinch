@@ -20,6 +20,7 @@
 #define FLINCH_MATCH_NAME "XJFX Flinch"
 #define FLINCH_CATEGORY "Flinch"
 #define FLINCH_AUTHOR "xjuanfxx"
+#define FLINCH_AUTHOR_URL "https://github.com/xjuanfxx"
 #define FLINCH_REPO_URL "https://github.com/xjuanfxx/flinch"
 
 #define FLINCH_MAJOR_VERSION 0
