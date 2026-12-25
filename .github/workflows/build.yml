@@ -1,7 +1,11 @@
 name: Build
 
+# Apple Silicon runners are scarce and can keep a push waiting, so pushes use Intel ones: the
+# plugin is universal either way. Before a release, run this by hand (workflow_dispatch) to
+# build and test on Apple Silicon too. Tags are not built: their commit already was.
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
@@ -77,7 +81,7 @@ jobs:
           if-no-files-found: ignore
 
   macos:
-    runs-on: macos-15  # Apple Silicon
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'macos-15' || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
       - name: Fetch After Effects SDK
@@ -131,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-15", "macos-15-intel"]' || '["macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
