@@ -1,0 +1,12 @@
+body { margin: 0; font: 13px/1.5 -apple-system, "Helvetica Neue", sans-serif; color: #1d1d1f; }
+img { display: block; width: 100%; border-radius: 6px; }
+h1 { font-size: 19px; font-weight: 600; line-height: 1.25; margin: 16px 0 6px; }
+p { margin: 0 0 8px; }
+a { color: #5b3fe0; }
+.end { margin-top: 14px; font-size: 12px; color: #6e6e73; }
+.author { float: right; }
+@media (prefers-color-scheme: dark) {
+  body { color: #f5f2ea; }
+  a { color: #b8ff2e; }
+  .end { color: #9a9db2; }
+}

@@ -59,6 +59,22 @@ jobs:
         with:
           name: Flinch-windows
           path: build/Release/Flinch.aex
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SDK == 'true'
+        with:
+          name: Flinch-windows-setup
+          path: build/Release/Flinch-Setup.exe
+      # Last: from here on the computer is not clean.
+      - name: Test the setup
+        if: env.HAS_SDK == 'true'
+        shell: pwsh
+        run: installer/windows/test.ps1 build/Release/Flinch-Setup.exe pictures
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SDK == 'true' && !cancelled()
+        with:
+          name: pictures-windows
+          path: pictures
+          if-no-files-found: ignore
 
   macos:
     runs-on: macos-15  # Apple Silicon
@@ -98,8 +114,38 @@ jobs:
           codesign --verify --verbose "$plugin"
           mkdir -p dist
           ditto -c -k --keepParent "$plugin" dist/Flinch-macos.zip
+          bash installer/macos/pkg.sh "$plugin" dist/Flinch.pkg
       - uses: actions/upload-artifact@v4
         if: env.HAS_SDK == 'true'
         with:
           name: Flinch-macos
           path: dist/Flinch-macos.zip
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SDK == 'true'
+        with:
+          name: Flinch-macos-pkg
+          path: dist/Flinch.pkg
+
+  macos-installer:
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_SDK == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.HAS_SDK == 'true'
+        with:
+          name: Flinch-macos-pkg
+      - name: Test the installer
+        if: env.HAS_SDK == 'true'
+        run: bash installer/macos/test.sh Flinch.pkg pictures
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SDK == 'true' && !cancelled()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures
+          if-no-files-found: ignore

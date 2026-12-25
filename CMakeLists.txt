@@ -48,6 +48,28 @@ if(NODE_EXECUTABLE)
   add_test(NAME presets COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_presets.js)
 endif()
 
+# The part of the Windows setup that touches the disk; the window is further down.
+if(WIN32)
+  # The version, author and address are written once, in Flinch.h.
+  file(STRINGS plugin/Flinch.h version_lines REGEX "#define FLINCH_(MAJOR|MINOR|BUG)_VERSION")
+  string(REGEX MATCHALL "[0-9]+" version_numbers "${version_lines}")
+  list(JOIN version_numbers "." FLINCH_VERSION)
+  list(JOIN version_numbers "," FLINCH_VERSION_COMMAS)
+  foreach(name AUTHOR REPO_URL)
+    file(STRINGS plugin/Flinch.h line REGEX "#define FLINCH_${name} ")
+    string(REGEX REPLACE ".*\"(.*)\".*" "\\1" FLINCH_${name} "${line}")
+  endforeach()
+  add_library(flinch_install STATIC installer/windows/Install.cpp)
+  target_include_directories(flinch_install PUBLIC installer/windows)
+  target_compile_definitions(flinch_install PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_definitions(flinch_install PUBLIC FLINCH_VERSION_TEXT=L"${FLINCH_VERSION}"
+    FLINCH_AUTHOR_TEXT=L"${FLINCH_AUTHOR}" FLINCH_REPO_TEXT=L"${FLINCH_REPO_URL}")
+  target_link_libraries(flinch_install PUBLIC advapi32 shell32 ole32 version)
+  add_executable(test_setup tests/test_setup.cpp)
+  target_link_libraries(test_setup PRIVATE flinch_install)
+  add_test(NAME setup COMMAND test_setup)
+endif()
+
 # --- GPU kernels and backends ------------------------------------------------
 # One kernel source (plugin/gpu/flinch_kernels.inc) feeds three backends:
 # OpenCL and Metal compile it at runtime from embedded text; CUDA embeds PTX
@@ -196,6 +218,27 @@ elseif(APPLE)
 else()
   message(STATUS "Platform not supported for the AE plugin")
   return()
+endif()
+
+# --- Windows setup ------------------------------------------------------------
+# One program with the plugin inside. FlinchSetupPreview is the same window as a rehearsal:
+# it touches nothing and needs no administrator rights (cmake --build … --target FlinchSetupPreview).
+if(WIN32)
+  configure_file(installer/windows/setup.rc.in setup/setup.rc @ONLY)
+
+  function(flinch_setup target level)
+    add_executable(${target} WIN32 ${ARGN}
+      installer/windows/Window.cpp installer/windows/Stage.cpp installer/windows/setup.manifest
+      "${CMAKE_CURRENT_BINARY_DIR}/setup/setup.rc")
+    add_dependencies(${target} Flinch)
+    target_include_directories(${target} PRIVATE installer/windows "$<TARGET_FILE_DIR:Flinch>")
+    target_link_libraries(${target} PRIVATE flinch_install flinch_core d2d1 dwrite dwmapi windowscodecs shell32 ole32 user32)
+    target_link_options(${target} PRIVATE "/MANIFESTUAC:level='${level}' uiAccess='false'")
+  endfunction()
+  flinch_setup(FlinchSetup requireAdministrator)
+  set_target_properties(FlinchSetup PROPERTIES OUTPUT_NAME "Flinch-Setup")
+  flinch_setup(FlinchSetupPreview asInvoker EXCLUDE_FROM_ALL)
+  target_compile_definitions(FlinchSetupPreview PRIVATE FLINCH_SETUP_PREVIEW)
 endif()
 
 target_include_directories(Flinch PRIVATE
