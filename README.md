@@ -58,6 +58,14 @@ on their own and fade in and out over a few frames.
 
 Current version: **0.3.1**. Details in [INSTALL.md](INSTALL.md#compatibility).
 
+## Roadmap
+
+Ideas for future versions, in no particular order and without dates:
+
+- **Apply the converted preset right away.** After **Convert...** with a single preset, offer to
+  put it on the selected layer, replacing the Flinch the button was pressed from, instead of
+  looking for it in the *Effects & Presets* panel.
+
 ## Reporting a bug
 
 Press **Found a Bug?** at the end of the effect's panel. It opens
