@@ -20,7 +20,8 @@ bool show_about(PF_InData* in_data, const Report& report);
 // Opens a new issue in the repository with the template filled in.
 void report_bug(PF_InData* in_data, const Report& report);
 
-// Runs "scripts/Convert Twitch Presets.jsx", which is built into the plugin.
+// Runs "scripts/Convert Twitch Presets.jsx", which is built into the plugin, and tells it which
+// effect has the button so that it can put a converted preset in its place.
 bool convert_presets(PF_InData* in_data);
 
 // Opens an address in the default browser.

@@ -44,7 +44,7 @@ on their own and fade in and out over a few frames.
   the CPU, or the GPU kernels cannot load, Flinch falls back to the CPU.
 - Reads your old Twitch presets: the **Convert...** button makes
   [Flinch copies](INSTALL.md#using-your-twitch-presets) of them with the same values,
-  keyframes and expressions.
+  keyframes and expressions, and can apply one right away.
 - 8, 16 and 32-bit (float) color, SmartFX, multi-frame rendering.
 - Windows (x64) and macOS (universal: Apple Silicon + Intel).
 
@@ -56,15 +56,20 @@ on their own and fade in and out over a few frames.
 | After Effects 2022–2025, Windows x64 | Expected to work, not tested |
 | After Effects 2022+, macOS (Apple Silicon / Intel) | Builds and passes tests in CI; not tested inside After Effects yet |
 
-Current version: **0.3.1**. Details in [INSTALL.md](INSTALL.md#compatibility).
+Current version: **0.4.0**. Details in [INSTALL.md](INSTALL.md#compatibility).
 
-## Roadmap
+### macOS testers wanted
 
-Ideas for future versions, in no particular order and without dates:
+Flinch is made on Windows, so nobody has confirmed yet how this version behaves inside After
+Effects on a Mac. If you have one, try these and
+[tell us how it went](https://github.com/xjuanfxx/flinch/issues/new?template=bug_report.yml), also if everything works:
 
-- **Apply the converted preset right away.** After **Convert...** with a single preset, offer to
-  put it on the selected layer, replacing the Flinch the button was pressed from, instead of
-  looking for it in the *Effects & Presets* panel.
+1. Flinch loads and renders, with **Render Using** on GPU and on CPU.
+2. **Convert...** opens, and with a single Twitch preset **Apply it now** puts it in place of
+   that Flinch.
+3. One undo brings back what you had.
+
+Your Mac's chip and your After Effects version help a lot.
 
 ## Reporting a bug
 

@@ -11,12 +11,19 @@
 namespace flinch::support {
 namespace {
 
+// The ID After Effects asks for in these calls, or 0.
+AEGP_PluginID plugin_id_for(AEGP_SuiteHandler& suites) {
+    static AEGP_PluginID id = 0;
+    if (!id && suites.UtilitySuite6()->AEGP_RegisterWithAEGP(nullptr, FLINCH_NAME, &id)) id = 0;
+    return id;
+}
+
 // Runs a script and returns the text of its last value.
 bool run_script(PF_InData* in_data, const std::string& script, std::string& result) {
-    static AEGP_PluginID plugin_id = 0;
     try {
         AEGP_SuiteHandler suites(in_data->pica_basicP);
-        if (!plugin_id && suites.UtilitySuite6()->AEGP_RegisterWithAEGP(nullptr, FLINCH_NAME, &plugin_id)) return false;
+        const AEGP_PluginID plugin_id = plugin_id_for(suites);
+        if (!plugin_id) return false;
         AEGP_MemHandle value = nullptr, error = nullptr;
         const A_Err err = suites.UtilitySuite6()->AEGP_ExecuteScript(plugin_id, script.c_str(), FALSE, &value, &error);
         auto take = [&](AEGP_MemHandle h) {
@@ -34,6 +41,40 @@ bool run_script(PF_InData* in_data, const std::string& script, std::string& resu
     } catch (...) {
         return false;
     }
+}
+
+// Where this effect is, as the converter wants it: "{comp: 1, layer: 2, effect: 3}", or "null".
+// Scripts count layers and effects from 1.
+std::string caller(PF_InData* in_data) {
+    A_long comp_id = 0, layer_index = 0, effect_index = 0;
+    bool found = false;
+    AEGP_EffectRefH effect = nullptr;
+    AEGP_StreamRefH param = nullptr, group = nullptr;
+    try {
+        AEGP_SuiteHandler suites(in_data->pica_basicP);
+        const AEGP_PluginID id = plugin_id_for(suites);
+        AEGP_LayerH layer = nullptr;
+        AEGP_CompH comp = nullptr;
+        AEGP_ItemH item = nullptr;
+        // The group that holds the parameters is the effect.
+        found = id && !suites.PFInterfaceSuite1()->AEGP_GetEffectLayer(in_data->effect_ref, &layer) && layer &&
+                !suites.LayerSuite5()->AEGP_GetLayerIndex(layer, &layer_index) &&
+                !suites.LayerSuite5()->AEGP_GetLayerParentComp(layer, &comp) && comp &&
+                !suites.CompSuite4()->AEGP_GetItemFromComp(comp, &item) && item &&
+                !suites.ItemSuite8()->AEGP_GetItemID(item, &comp_id) &&
+                !suites.PFInterfaceSuite1()->AEGP_GetNewEffectForEffect(id, in_data->effect_ref, &effect) && effect &&
+                !suites.StreamSuite4()->AEGP_GetNewEffectStreamByIndex(id, effect, 1, &param) && param &&
+                !suites.DynamicStreamSuite4()->AEGP_GetNewParentStreamRef(id, param, &group) && group &&
+                !suites.DynamicStreamSuite4()->AEGP_GetStreamIndexInParent(group, &effect_index);
+        if (group) suites.StreamSuite4()->AEGP_DisposeStream(group);
+        if (param) suites.StreamSuite4()->AEGP_DisposeStream(param);
+        if (effect) suites.EffectSuite3()->AEGP_DisposeEffect(effect);
+    } catch (...) {
+        return "null";  // an After Effects without one of these suites: the converter works without it
+    }
+    if (!found) return "null";
+    return "{comp: " + std::to_string(comp_id) + ", layer: " + std::to_string(layer_index + 1) +
+           ", effect: " + std::to_string(effect_index + 1) + "}";
 }
 
 // `text` as a string literal of a script.
@@ -98,7 +139,7 @@ void report_bug(PF_InData* in_data, const Report& report) {
 
 bool convert_presets(PF_InData* in_data) {
     std::string ignored;
-    return run_script(in_data, kConvertPresetsScript, ignored);
+    return run_script(in_data, "$.global.FLINCH_CALLER = " + caller(in_data) + ";\n" + kConvertPresetsScript, ignored);
 }
 
 }  // namespace flinch::support

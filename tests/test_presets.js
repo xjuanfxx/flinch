@@ -175,7 +175,7 @@ for (const bad of ["Videocopilot Twitch", twitchPreset().substr(0, 5000)]) {
 // The File and Folder of After Effects, on a disk in memory. As in ExtendScript, `name` is URI-encoded
 // and a path given as text has its %XX decoded. `shown` gives displayName, the name for people to
 // read: macOS may leave out the extension, and some versions of Adobe's apps return "" there.
-function runOnDisk(disk, shown) {
+function runOnDisk(disk, shown, app) {
     const decode = (t) => t.replace(/(%[0-9A-F]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch (e) { return m; } });
     const folders = () => Object.keys(disk).filter((k) => disk[k] === null);
     class Item {
@@ -205,7 +205,7 @@ function runOnDisk(disk, shown) {
     }
     let tools = null;
     vm.runInNewContext(fs.readFileSync(path.join(root, "scripts", "Convert Twitch Presets.jsx"), "utf8"),
-                       {escape, unescape, File, Folder, app: {version: "26.5"}, $: {global: {FLINCH_PRESETS_TEST: (t) => { tools = t; }}}});
+                       {escape, unescape, File, Folder, app: Object.assign({version: "26.5"}, app), $: {global: {FLINCH_PRESETS_TEST: (t) => { tools = t; }}}});
     return {tools, File, Folder};
 }
 for (const [kind, shown] of [["", (n) => n], [" (hidden extensions)", (n) => n.replace(/\.[^.]+$/, "")], [" (no visible names)", () => ""]]) {
@@ -225,6 +225,74 @@ for (const [kind, shown] of [["", (n) => n], [" (hidden extensions)", (n) => n.r
     check(tools.run(found, new Folder("/out/Flinch")).same === found.length, "a second time writes nothing" + kind);
     tools.run([{file: new File("/in/My Twitch.ffx"), path: []}], new Folder("/out/One"));
     check(disk["/out/One/My Twitch.ffx"] === expected, "a single file keeps its name" + kind);
+}
+
+// ----- Applying the converted preset where the button was pressed -----
+// Just enough of After Effects: a preset goes to every selected layer, in place of the selected effect.
+function fakeProject() {
+    const log = [], comp = {id: 7, time: 0};
+    const layer = (name, effects) => {
+        const l = {name, locked: false, selected: false};
+        const list = effects.map((e) => ({name: e, matchName: e.startsWith("Fill") ? "ADBE Fill" : "XJFX Flinch", selected: false, preset: null}));
+        const parade = {get numProperties() { return list.length; }, property: (i) => list[i - 1]};
+        l.list = list;
+        l.property = () => parade;
+        l.applyPreset = (file) => {
+            for (const to of comp.all.filter((x) => x.selected)) {
+                const at = to.list.findIndex((e) => e.selected), made = {name: "Flinch", matchName: "XJFX Flinch", selected: true, preset: file.path};
+                if (at < 0) to.list.push(made);
+                else to.list[at] = made;
+            }
+            log.push("apply");
+        };
+        // After Effects clears the selected effects of a layer that is no longer selected.
+        let on = false;
+        Object.defineProperty(l, "selected", {get: () => on, set: (v) => { on = v; if (!v) list.forEach((e) => { e.selected = false; }); }});
+        return l;
+    };
+    comp.all = [layer("A", ["Flinch", "Fill", "Flinch 2"]), layer("B", ["Flinch"])];
+    comp.layer = (i) => comp.all[i - 1];
+    Object.defineProperty(comp, "numLayers", {get: () => comp.all.length});
+    const items = [{id: 3}, comp];
+    const app = {project: {get numItems() { return items.length; }, item: (i) => items[i - 1]},
+                 beginUndoGroup: (n) => log.push("begin " + n), endUndoGroup: () => log.push("end")};
+    return {app, comp, log};
+}
+{
+    const src = twitchPreset(), linked = twitchPreset({values: {34: {value: 5, expr: 'effect("Twitch")("speed")'}}});
+    const disk = {"/in": null, "/in/My Twitch.ffx": src, "/in/Linked.ffx": linked, "/in/Other.ffx": preset(slider("time", false)), "/out": null};
+    const open = (project) => runOnDisk(disk, (n) => n, project.app);
+    const made = (t, name) => t.tools.run([{file: new t.File("/in/" + name), path: []}], new t.Folder("/out"));
+
+    let p = fakeProject(), t = open(p), r = made(t, "My Twitch.ffx");
+    check(r.last && r.last.file.path === "/out/My Twitch.ffx", "says which file it wrote");
+    check(made(t, "My Twitch.ffx").last.file.path === "/out/My Twitch.ffx", "also when it was converted before");
+    check(made(t, "Other.ffx").last === null, "nothing to apply without Twitch");
+
+    p.comp.all.forEach((l) => { l.selected = true; });
+    p.comp.all[0].list[2].name = "Shake";
+    t.tools.applyTo(t.tools.findCaller({comp: 7, layer: 1, effect: 3}), r.last);
+    check(p.comp.all[0].list.map((e) => e.preset).join() === ",,/out/My Twitch.ffx", "replaces the effect of the button");
+    check(p.comp.all[1].list.length === 1 && p.comp.all[1].list[0].preset === null, "other selected layers are left alone");
+    check(p.comp.all[0].list[2].name === "Shake", "the effect keeps its name");
+    check(p.log.join() === "begin Apply Flinch Preset,apply,end", "a single undo");
+
+    p = fakeProject(); t = open(p);
+    p.comp.all[0].list[0].name = "Shake";
+    t.tools.applyTo(t.tools.findCaller({comp: 7, layer: 1, effect: 1}), made(t, "Linked.ffx").last);
+    check(p.comp.all[0].list[0].name === "Flinch", "takes the preset's name when its expressions use it");
+
+    p = fakeProject(); t = open(p); r = made(t, "My Twitch.ffx");
+    p.comp.all[0].applyPreset = () => { throw new Error("no"); };
+    let threw = false;
+    try { t.tools.applyTo(t.tools.findCaller({comp: 7, layer: 1, effect: 1}), r.last); } catch (e) { threw = true; }
+    check(threw && p.log.join() === "begin Apply Flinch Preset,end", "closes the undo group after an error");
+
+    for (const [why, at] of [["no caller", undefined], ["another comp", {comp: 9, layer: 1, effect: 1}], ["no such layer", {comp: 7, layer: 5, effect: 1}],
+                             ["not Flinch", {comp: 7, layer: 1, effect: 2}], ["no such effect", {comp: 7, layer: 1, effect: 9}]])
+        check(t.tools.findCaller(at) === null, "does not offer to apply: " + why);
+    p.comp.all[1].locked = true;
+    check(t.tools.findCaller({comp: 7, layer: 2, effect: 1}) === null, "does not offer to apply: locked layer");
 }
 
 console.log(failures ? failures + " failures" : "all preset tests passed");

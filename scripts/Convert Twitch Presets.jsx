@@ -1,9 +1,10 @@
 // Convert Twitch Presets - turns After Effects presets (.ffx) that use Twitch into presets
 // that use Flinch, with the same settings, keyframes and expressions.
 //
-// Flinch's panel has a button that runs it, "Convert...". It also works on its own, from After
-// Effects' File > Scripts > Run Script File. The original presets are never
-// changed: the converted ones are written as new files.
+// Flinch's panel has a button that runs it, "Convert...", and then a single preset can also be
+// applied right away in place of that Flinch. It also works on its own, from After Effects'
+// File > Scripts > Run Script File. The original presets are never changed: the converted ones
+// are written as new files.
 //
 // A preset is a RIFX file: chunks of [4-byte type][4-byte size][data], nested in LISTs. Effects
 // and parameters are identified by match names such as "Videocopilot Twitch-0002", where the
@@ -484,6 +485,7 @@ if (typeof module !== "undefined" && module.exports) {
             if (!folder.create()) throw new Error("could not create the folder " + folder.fsName);
         }
         // Never overwrites: an identical file is left alone and a different one gets another name.
+        // Returns {file, written}.
         function save(folder, name, data) {
             makeFolder(folder);
             var base = name.replace(/\.ffx$/i, "");
@@ -491,14 +493,14 @@ if (typeof module !== "undefined" && module.exports) {
                 var file = new File(inside(folder, base + (n > 1 ? " " + n : "") + ".ffx"));
                 if (!file.exists) {
                     writeBytes(file, data);
-                    return true;
+                    return {file: file, written: true};
                 }
-                if (readBytes(file) === data) return false;
+                if (readBytes(file) === data) return {file: file, written: false};
             }
         }
 
         function run(presets, target) {
-            var r = {converted: 0, same: 0, skipped: 0, problems: []};
+            var r = {converted: 0, same: 0, skipped: 0, problems: [], last: null};
             for (var i = 0; i < presets.length; i++) {
                 var p = presets[i], name = nameOf(p.file), folder = target;
                 try {
@@ -508,8 +510,10 @@ if (typeof module !== "undefined" && module.exports) {
                         continue;
                     }
                     for (var d = 0; d < p.path.length; d++) folder = new Folder(inside(folder, p.path[d]));
-                    if (save(folder, name, c.data)) r.converted++;
+                    var saved = save(folder, name, c.data);
+                    if (saved.written) r.converted++;
                     else r.same++;
+                    r.last = {file: saved.file, linked: c.data.indexOf("effect(") >= 0};
                     for (var w = 0; w < c.warnings.length; w++) r.problems.push(name + ": " + c.warnings[w]);
                 } catch (e) {
                     r.problems.push(name + ": not converted (" + e.message + ").");
@@ -529,6 +533,51 @@ if (typeof module !== "undefined" && module.exports) {
             return t.join("\n");
         }
 
+        // ----- Applying the preset where the button was pressed -----
+
+        // The plugin says which Flinch has the button: {comp: item ID, layer: index, effect: index}.
+        // Returns {comp, layer, effect: index}, or null when there is nothing to replace.
+        function findCaller(at) {
+            if (!at) return null;
+            var comp = null;
+            for (var i = 1; i <= app.project.numItems && !comp; i++)
+                if (app.project.item(i).id === at.comp) comp = app.project.item(i);
+            if (!comp || !(at.layer >= 1 && at.layer <= comp.numLayers)) return null;
+            var layer = comp.layer(at.layer), effects = layer.property("ADBE Effect Parade");
+            if (layer.locked || !effects || !(at.effect >= 1 && at.effect <= effects.numProperties)) return null;
+            if (effects.property(at.effect).matchName !== "XJFX Flinch") return null;
+            return {comp: comp, layer: layer, effect: at.effect};
+        }
+        // After Effects puts a preset on every selected layer, in place of the selected effect.
+        function applyTo(caller, preset) {
+            app.beginUndoGroup("Apply Flinch Preset");
+            try {
+                var effects = caller.layer.property("ADBE Effect Parade"), name = effects.property(caller.effect).name;
+                for (var i = 1; i <= caller.comp.numLayers; i++) caller.comp.layer(i).selected = false;
+                caller.layer.selected = true;
+                effects.property(caller.effect).selected = true;
+                caller.layer.applyPreset(preset.file);
+                // Expressions elsewhere may use the effect's name, so it stays, unless it is the
+                // preset that has expressions using its own.
+                if (!preset.linked) caller.layer.property("ADBE Effect Parade").property(caller.effect).name = name;
+            } finally {
+                app.endUndoGroup();
+            }
+        }
+        // Not while the button is still being handled: that belongs to the effect being replaced.
+        function applySoon(caller, preset) {
+            $.global.FLINCH_APPLY = function () {
+                $.global.FLINCH_APPLY = null;
+                try {
+                    applyTo(caller, preset);
+                } catch (e) {
+                    alert("The preset was converted but could not be applied (" + e.message + ").\n\nIt is in " +
+                          preset.file.fsName, TITLE);
+                }
+            };
+            app.scheduleTask("if ($.global.FLINCH_APPLY) $.global.FLINCH_APPLY();", 50, false);
+        }
+
         function canWrite() {
             var sections = ["Main Pref Section v2", "Main Pref Section"];
             for (var i = 0; i < sections.length; i++) {
@@ -539,8 +588,8 @@ if (typeof module !== "undefined" && module.exports) {
             return false;
         }
 
-        function show() {
-            var presets = [], target = null;
+        function show(caller) {
+            var presets = [], target = null, toApply = null;
             var w = new Window("dialog", TITLE);
             w.alignChildren = "fill";
             w.add("statictext", undefined, "Makes a Flinch copy of your Twitch presets. The originals are not changed.");
@@ -559,6 +608,13 @@ if (typeof module !== "undefined" && module.exports) {
             toText.preferredSize.width = 480;
             var change = to.add("group").add("button", undefined, "Change...");
 
+            var apply = null;
+            if (caller) {
+                apply = w.add("checkbox", undefined, "Apply it now, in place of this Flinch (one preset only)");
+                apply.value = true;
+                apply.enabled = false;
+            }
+
             var buttons = w.add("group");
             buttons.alignment = "right";
             buttons.add("button", undefined, "Close", {name: "cancel"});
@@ -573,6 +629,7 @@ if (typeof module !== "undefined" && module.exports) {
                 presets = list;
                 fromText.text = label + " (" + list.length + (list.length === 1 ? " preset)" : " presets)");
                 go.enabled = list.length > 0;
+                if (apply) apply.enabled = list.length === 1;
             }
             setTarget(new Folder(userPresets().fsName + "/Flinch"));
 
@@ -595,19 +652,27 @@ if (typeof module !== "undefined" && module.exports) {
                 if (f) setTarget(f);
             };
             go.onClick = function () {
-                alert(describe(run(presets, target), target), TITLE);
+                var r = run(presets, target);
+                if (apply && apply.enabled && apply.value && r.last) toApply = r.last;
+                if (!toApply || r.problems.length) alert(describe(r, target), TITLE);
+                if (toApply) w.close();
             };
             w.show();
+            if (toApply) applySoon(caller, toApply);
         }
+
+        var at = $.global.FLINCH_CALLER;
+        $.global.FLINCH_CALLER = undefined;
 
         // Lets a test drive the conversion without the window.
         if ($.global.FLINCH_PRESETS_TEST) {
-            $.global.FLINCH_PRESETS_TEST({presetsIn: presetsIn, run: run, describe: describe, userPresets: userPresets});
+            $.global.FLINCH_PRESETS_TEST({presetsIn: presetsIn, run: run, describe: describe, userPresets: userPresets,
+                                          findCaller: findCaller, applyTo: applyTo});
         } else if (!canWrite()) {
             alert("After Effects does not let scripts write files yet.\n\nTurn on \"Allow Scripts to Write Files and " +
                   "Access Network\" in Preferences > Scripting & Expressions and run this script again.", TITLE);
         } else {
-            show();
+            show(findCaller(at));
         }
     })();
 }

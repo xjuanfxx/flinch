@@ -24,8 +24,8 @@
 #define FLINCH_REPO_URL "https://github.com/xjuanfxx/flinch"
 
 #define FLINCH_MAJOR_VERSION 0
-#define FLINCH_MINOR_VERSION 3
-#define FLINCH_BUG_VERSION 1
+#define FLINCH_MINOR_VERSION 4
+#define FLINCH_BUG_VERSION 0
 
 // Must match AE_Effect_Global_OutFlags(_2) in FlinchPiPL.r.
 #define FLINCH_OUT_FLAGS                                                                              \

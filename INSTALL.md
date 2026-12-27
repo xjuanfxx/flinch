@@ -66,6 +66,8 @@ Twitch does not need to be installed.
    in *Preferences › Scripting & Expressions*.
 2. Apply Flinch to any layer and press **Twitch Presets › Convert...** at the end of its panel.
 3. Choose a folder (subfolders are included) or some presets, and click **Convert**.
+   With a single preset, **Apply it now** also puts it on the layer, in place of the Flinch
+   whose button you pressed. Its keyframes start at the current time, and one undo takes it back.
 4. In the menu of the *Effects & Presets* panel, choose **Refresh List**. The copies
    are in *User Presets › Flinch* unless you chose another folder.
 
