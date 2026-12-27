@@ -148,11 +148,15 @@ Then restart After Effects and apply **Effect › Flinch › Flinch**.
 
 Flinch is made by [xjuanfxx](https://github.com/xjuanfxx).
 
+## License
+
+Flinch is open source under the [MIT License](LICENSE). The Inter font used by the Windows installer
+has its own license, the [SIL Open Font License](installer/windows/fonts/Inter-OFL.txt).
+
 ## Disclaimer
 
-- **Purpose.** This project is for educational and personal use: studying how
-  a "twitch"-style effect behaves and practising After Effects plugin
-  development. It is provided as is, without warranty of any kind.
+- **Purpose.** This project was made to learn: studying how a "twitch"-style
+  effect behaves and practising After Effects plugin development. It is provided as is, without warranty of any kind.
 - **No affiliation.** *Twitch* is a product of Video Copilot. *After Effects*
   is a trademark of Adobe. Flinch is not affiliated with or endorsed by either
   company.
