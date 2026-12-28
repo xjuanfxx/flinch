@@ -1,9 +1,10 @@
 <p align="center">
-  <img src="docs/brand/flinch-banner.webp" alt="Flinch — random jolts for After Effects" width="100%">
+  <a href="https://xjuanfxx.github.io/flinch/"><img src="docs/brand/flinch-banner.webp" alt="Flinch — random jolts for After Effects" width="100%"></a>
 </p>
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="https://xjuanfxx.github.io/flinch/">Website and promo</a> ·
   <a href="INSTALL.md">Install guide</a> ·
   <a href="#building">Build from source</a>
 </p>
