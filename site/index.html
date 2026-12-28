@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch: random jolts for After Effects</title>
+<meta name="description" content="A free, open source After Effects plugin that jolts your layers at random: blur, color, light, scale, slide and time. For Windows and macOS.">
+<meta name="author" content="xjuanfxx">
+<meta name="theme-color" content="#6B4AF5">
+<link rel="canonical" href="https://xjuanfxx.github.io/flinch/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Flinch: random jolts for After Effects">
+<meta property="og:description" content="A free, open source plugin that jolts your layers at random.">
+<meta property="og:url" content="https://xjuanfxx.github.io/flinch/">
+<meta property="og:image" content="https://xjuanfxx.github.io/flinch/media/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter-black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <nav class="wrap nav" aria-label="Main">
+    <div class="nav-side">
+      <a class="nav-extra" href="#styles">Styles</a>
+      <a href="#twitch">Twitch presets</a>
+    </div>
+    <a class="nav-home" href="#top"><img src="media/icon.svg" alt="Flinch" width="48" height="48"></a>
+    <div class="nav-side">
+      <a class="nav-extra" href="#works">Compatibility</a>
+      <a href="https://github.com/xjuanfxx/flinch">GitHub</a>
+    </div>
+  </nav>
+  <div class="wrap hero-body" id="top">
+    <h1 class="mark" data-flinch>
+      <span class="mark-text">FLINCH</span>
+      <span class="ghost ghost-a" aria-hidden="true">FLINCH</span>
+      <span class="ghost ghost-b" aria-hidden="true">FLINCH</span>
+      <span class="band band-1" aria-hidden="true">FLINCH</span>
+      <span class="band band-2" aria-hidden="true">FLINCH</span>
+      <span class="band band-3" aria-hidden="true">FLINCH</span>
+    </h1>
+    <div class="hero-foot">
+      <p class="lead">Random jolts for your layers in After Effects. Apply it, pick what should twitch, and it does the rest without a single keyframe.</p>
+      <div class="get">
+        <div class="buttons" id="downloads">
+          <a class="button primary" data-os="windows" href="https://github.com/xjuanfxx/flinch/releases/latest/download/Flinch-Setup.exe">Download for Windows</a>
+          <a class="button" data-os="mac" href="https://github.com/xjuanfxx/flinch/releases/latest/download/Flinch.pkg">Download for macOS</a>
+        </div>
+        <p class="note">Free and open source, for After Effects 2022 or later. Your system will warn you the first time: <a href="https://github.com/xjuanfxx/flinch/blob/main/INSTALL.md">how to install it</a>.</p>
+        <p class="author">Created by <a href="https://github.com/xjuanfxx">xjuanfxx</a></p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="promo" aria-label="Promo video">
+    <div class="wrap">
+      <div class="player idle" id="player">
+        <video id="promo" src="media/flinch-promo.mp4" poster="media/promo.jpg" width="1920" height="1080" preload="none" playsinline controls controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
+        <div class="bar">
+          <input class="seek" id="seek" type="range" min="0" max="25" step="0.05" value="0" aria-label="Position in the video">
+          <span class="time" id="time">0:00 / 0:25</span>
+          <button class="play" id="play" type="button">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path id="play-icon" d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
+            <span id="play-text">Watch it, 25 seconds</span>
+          </button>
+          <div class="tools">
+            <button class="tool" id="sound" type="button" aria-label="Mute"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path id="sound-icon" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+            <button class="tool" id="full" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path id="full-icon" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <p class="note">With sound. The video contains flashing lights.</p>
+    </div>
+  </section>
+
+  <section class="ops">
+    <div class="wrap">
+      <h2>Six ways to flinch</h2>
+      <p class="intro">Turn on one, or all of them. Each has its own controls and its own seed, and the same seed always gives the same result. Press a word to see what it does.</p>
+      <ul class="op-list">
+        <li><button type="button" class="op" data-op="blur"><span class="op-word">Blur</span><span class="op-text">Loses focus for an instant, with a soft or a lens blur.</span></button></li>
+        <li><button type="button" class="op" data-op="color"><span class="op-word">Color</span><span class="op-text">Tints the picture with a color of yours or a random one.</span></button></li>
+        <li><button type="button" class="op" data-op="light"><span class="op-word">Light</span><span class="op-text">Flares up, or drops into the dark.</span></button></li>
+        <li><button type="button" class="op" data-op="scale"><span class="op-word">Scale</span><span class="op-text">Punches in from any point, with motion blur.</span></button></li>
+        <li><button type="button" class="op" data-op="slide"><span class="op-word">Slide</span><span class="op-text">Throws the layer aside and splits its red, green and blue.</span></button></li>
+        <li><button type="button" class="op" data-op="time"><span class="op-word">Time</span><span class="op-text">Skips a few frames back or ahead.</span></button></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="styles" id="styles">
+    <div class="wrap styles-head">
+      <h2>Same settings, three styles</h2>
+    </div>
+    <div class="columns" id="columns">
+      <figure>
+        <div class="cut"><video src="media/style-og-twitch.mp4" poster="media/style-og-twitch.jpg" width="640" height="640" muted playsinline preload="none"></video></div>
+        <figcaption><h3>OG Twitch</h3><p>The timing and the directions you remember. This is the default.</p></figcaption>
+      </figure>
+      <figure>
+        <div class="cut"><video src="media/style-modern.mp4" poster="media/style-modern.jpg" width="640" height="640" muted playsinline preload="none"></video></div>
+        <figcaption><h3>Modern</h3><p>Overshoots and settles like a spring. The RGB split opens into a rainbow.</p></figcaption>
+      </figure>
+      <figure>
+        <div class="cut"><video src="media/style-classic.mp4" poster="media/style-classic.jpg" width="640" height="640" muted playsinline preload="none"></video></div>
+        <figcaption><h3>Classic</h3><p>The first look Flinch had, clean and direct.</p></figcaption>
+      </figure>
+    </div>
+    <p class="styles-control"><button class="button quiet" id="styles-toggle" type="button">Pause</button></p>
+    <p class="wrap note">Rendered with Flinch in After Effects, on the same clip and with the same seed.</p>
+  </section>
+
+  <section class="twitch" id="twitch">
+    <div class="wrap">
+      <h2>Bring your old Twitch presets</h2>
+      <p class="big">Flinch makes its own copy of them, with the same values, keyframes and expressions. You don't need Twitch installed, and your originals stay as they are.</p>
+      <ol>
+        <li>Apply Flinch and press <b>Convert...</b> at the end of its panel.</li>
+        <li>Choose a preset, or a whole folder.</li>
+        <li>With a single preset, leave <b>Apply it now</b> checked and it lands on your layer.</li>
+      </ol>
+      <p>After Effects has to let scripts write files first. The <a href="https://github.com/xjuanfxx/flinch/blob/main/INSTALL.md#using-your-twitch-presets">preset guide</a> shows where.</p>
+    </div>
+  </section>
+
+  <section class="works" id="works">
+    <div class="wrap">
+      <div>
+        <h2>Where it works</h2>
+        <dl>
+          <div><dt>After Effects 2026 and 2027 on Windows</dt><dd>Tested</dd></div>
+          <div><dt>After Effects 2022 to 2025 on Windows</dt><dd>Should work, not tested</dd></div>
+          <div><dt>After Effects 2022 or later on macOS</dt><dd>Needs testers</dd></div>
+          <div><dt>Graphics card</dt><dd>CUDA, OpenCL or Metal, and the processor if there is none</dd></div>
+          <div><dt>Color</dt><dd>8, 16 and 32 bits</dd></div>
+        </dl>
+      </div>
+      <aside class="testers">
+        <h3>Do you have a Mac?</h3>
+        <p>Flinch is made on Windows, and nobody has confirmed yet how the current version behaves in After Effects on a Mac. Try it and tell us how it went, also if everything works.</p>
+        <p><a class="button" href="https://github.com/xjuanfxx/flinch#macos-testers-wanted">See what to test</a></p>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p class="foot-mark" aria-hidden="true">FLINCH</p>
+    <ul>
+      <li><a href="https://github.com/xjuanfxx/flinch/releases/latest">All downloads</a></li>
+      <li><a href="https://github.com/xjuanfxx/flinch">Source code</a></li>
+      <li><a href="https://github.com/xjuanfxx/flinch/issues/new?template=bug_report.yml">Report a bug</a></li>
+    </ul>
+    <p class="author">Created by <a href="https://github.com/xjuanfxx">xjuanfxx</a></p>
+    <p class="fine">Flinch is an independent, educational project under the MIT License. It is not affiliated with or endorsed by Video Copilot or Adobe, and it contains no code from Twitch. After Effects is a trademark of Adobe.</p>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
